@@ -1,50 +1,89 @@
 ---
-name: Test Case
-about: Verify JudgeBox functionality
-title: "TC-XX: "
-labels: ""
-assignees: ""
+name: Testing Story
+about: Define test cases and verify feature correctness
+title: "TEST-XX: "
+labels: testing
+assignees: ''
 ---
+
+## Testing Story
+
+As a JudgeBox developer,
+I want to verify [feature or behaviour],
+so that [correctness, reliability or robustness benefit].
+
+## Related Feature
+
+- Related issue: #ISSUE_NUMBER
+- Feature or module:
 
 ## Test Objective
 
-What functionality is being tested?
+Describe what this testing story must verify.
 
-## Related Requirement
+## Test Environment
 
-Mention the related user story or task.
+- **Operating system:**
+- **Docker environment:**
+- **Required tools:**
+- **Preconditions:**
 
-## Preconditions
+## Test Cases
 
-Specify the required environment.
+| Test ID | Scenario | Input or Condition | Expected Result | Actual Result | Status |
+|---------|----------|--------------------|-----------------|---------------|--------|
+| TC-01 | Normal case | | | | Pending |
+| TC-02 | Edge case | | | | Pending |
+| TC-03 | Invalid input | | | | Pending |
+| TC-04 | Failure condition | | | | Pending |
 
-## Test Input
+## Test Execution Steps
 
-Provide the exact input or submitted code.
+1. Prepare the required environment.
+2. Provide the specified input.
+3. Execute the feature or test.
+4. Observe the actual output.
+5. Compare the actual and expected results.
+6. Record the result and supporting evidence.
 
-## Test Steps
+## Acceptance Criteria
 
-1. Prepare the input.
-2. Execute the test.
-3. Observe the result.
+- [ ] Required test cases are implemented and executed.
+- [ ] Actual results match expected results.
+- [ ] Relevant failure conditions are tested.
+- [ ] Failed tests are documented and linked to bug issues.
+- [ ] Automated tests are added where applicable.
 
-## Expected Result
+## OS Verification
 
-Specify the expected system behavior.
+Complete only the applicable checks.
 
-## Actual Result
+- [ ] Child processes are correctly reaped.
+- [ ] No zombie processes remain.
+- [ ] Unused file descriptors are closed.
+- [ ] Memory allocations are correctly released.
+- [ ] CPU and memory limits are enforced.
+- [ ] Concurrent operations behave correctly.
+- [ ] Valgrind verification passes.
 
-To be recorded after execution.
+## Planning Details
 
-## Pass Condition
+- **Owner:** @username
+- **Story Points:** [1, 2, 3, 5 or 8]
+- **Priority:**
+- **Sprint:**
+- **Milestone:**
 
-Specify the conditions required to pass.
+## Test Evidence
 
-## Test Result
+Attach relevant terminal output, logs, screenshots,
+CI results or test reports.
 
-- [ ] Pass
-- [ ] Fail
+## Definition of Done
 
-## Evidence
-
-Attach screenshots, logs or terminal output.
+- [ ] All applicable acceptance criteria are satisfied.
+- [ ] Test results are documented.
+- [ ] Tests pass inside Docker.
+- [ ] Relevant automated tests pass in CI.
+- [ ] Test-related code or documentation is reviewed.
+- [ ] Changes are merged into main through an approved PR.
