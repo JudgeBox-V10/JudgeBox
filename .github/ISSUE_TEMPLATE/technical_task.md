@@ -1,41 +1,84 @@
 ---
-name: Technical Task
-about: Define an implementation task
-title: "TASK-XX: "
-labels: ""
-assignees: ""
+name: Technical Story
+about: Define an implementation story or technical sub-issue
+title: "TECH-XX: "
+labels: technical-task
+assignees: ''
 ---
 
-## Objective
+## Technical Story
 
-Describe what needs to be implemented.
+As a JudgeBox developer,
+I want [technical capability],
+so that [system benefit or problem solved].
 
-## OS Concepts
+## Parent Story
 
-Mention relevant operating system concepts.
+- Related user story: #ISSUE_NUMBER
+- Feature name:
 
-## Implementation Details
+Use N/A for independent infrastructure or technical stories.
 
-Describe the proposed implementation.
+## Description
 
-## Expected Input
+Explain what needs to be implemented and why it is needed.
 
-Specify the required input.
+## Implementation Scope
 
-## Expected Output
+- [ ] 
+- [ ] 
+- [ ] 
 
-Specify the expected output.
+## Technical Requirements
+
+- **OS concepts:**
+- **System calls or algorithms:**
+- **Data structures:**
+- **Files or modules affected:**
+- **Expected inputs:**
+- **Expected outputs:**
+- **Error handling:**
 
 ## Acceptance Criteria
 
-- [ ] Functionality implemented
-- [ ] Errors handled correctly
-- [ ] Relevant tests passed
+- [ ] 
+- [ ] 
+- [ ] 
+
+## Planning Details
+
+- **Owner:** @username
+- **Story Points:** [1, 2, 3, 5 or 8]
+- **Priority:** [Critical / High / Medium / Low]
+- **Sprint:**
+- **Milestone:**
+- **OS Component:**
 
 ## Dependencies
 
-Mention related issues.
+- Depends on:
+- Blocks:
 
-## Files to Modify
+## Testing and Verification
 
-Specify relevant source and header files.
+| Test Scenario | Input or Condition | Expected Result |
+|---------------|--------------------|-----------------|
+| Normal operation | | |
+| Edge case | | |
+| Failure condition | | |
+
+## Definition of Done
+
+- [ ] Implementation is complete.
+- [ ] All acceptance criteria are satisfied.
+- [ ] System call return values are checked, where applicable.
+- [ ] Relevant tests pass.
+- [ ] No unintended resource leaks remain.
+- [ ] Implementation works inside Docker.
+- [ ] GitHub Actions build is green.
+- [ ] Pull request is reviewed and approved.
+- [ ] Code is merged into main.
+
+## Additional Notes
+
+Record relevant design decisions or implementation constraints.
