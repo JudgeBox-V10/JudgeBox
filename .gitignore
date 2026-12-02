@@ -1,68 +1,143 @@
-# Prerequisites
+# ==========================================
+# JudgeBox - Git Ignore Configuration
+# ==========================================
+
+# C/C++ dependency files
 *.d
 
-# Compiled Object files
+# Compiled object files
 *.slo
 *.lo
 *.o
 *.obj
 
-# Precompiled Headers
+# Precompiled headers
 *.gch
 *.pch
 
-# Linker files
+# Linker and debugger files
 *.ilk
-
-# Debugger Files
 *.pdb
+*.dwo
 
-# Compiled Dynamic libraries
+# Compiled dynamic libraries
 *.so
+*.so.*
 *.dylib
 *.dll
-*.so.*
 
-# Fortran module files
-*.mod
-*.smod
-
-# Compiled Static libraries
+# Compiled static libraries
 *.lai
 *.la
 *.a
 *.lib
 
-# Executables
+# Compiled executables
 *.exe
 *.out
 *.app
+/judgebox
+/judgebox_daemon
 
 # Build directories
 [Bb]uild/
 [Bb]uild-*/
 cmake-build-*/
+/bin/
 
 # CMake generated files
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
-Makefile
 install_manifest.txt
 compile_commands.json
 
-# Temporary files
+# Keep the project Makefile tracked
+
+# C++ package dependencies
+vcpkg_installed/
+
+# Node.js dependencies
+node_modules/
+
+# Frontend build output
+dist/
+.next/
+.vite/
+
+# Package manager logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+.aws/
+
+# JudgeBox runtime submissions
+/submissions/*
+!/submissions/.gitkeep
+
+# Runtime workspaces and generated results
+/workspaces/
+/runtime/
+/results/
+/tmp/
+/logs/
+
+# Database runtime files
+/postgres-data/
+/pgdata/
+/db-data/
+*.sqlite
+*.sqlite3
+
+# Temporary and backup files
 *.tmp
 *.log
 *.bak
 *.swp
+*.swo
+*~
 
-# vcpkg
-vcpkg_installed/
+# Linux core dumps
+/core
+core.[0-9]*
 
-# debug information files
-*.dwo
+# Valgrind output
+vgcore.*
+valgrind-out.txt
 
-# test output & cache
+# Test output and coverage
 Testing/
+coverage/
 .cache/
+*.gcda
+*.gcno
+*.gcov
+
+# IDE and editor settings
+.vscode/
+.idea/
+.vs/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Docker local overrides
+docker-compose.override.yml
+compose.override.yaml
