@@ -247,3 +247,22 @@ while the daemon reaps its worker processes.
 - [ ] Release v0.1 created.
 - [ ] Sprint review completed.
 - [ ] Retrospective recorded in docs/retros/sprint-1.md.
+
+## 16. Individual Implementation Guides
+
+Every member must read their implementation guide
+before beginning development.
+
+| Member | Responsibility | Guide |
+|---|---|---|
+| Emaan Binte Abbas | Architecture and Core OS | [Implementation Guide](sprint-1/emaan.md) |
+| Ahmed Majid | Compilation, IPC and Infrastructure | [Implementation Guide](sprint-1/ahmed.md) |
+| Abdul Qavi | Verdicts and Reliability | [Implementation Guide](sprint-1/abdul-qavi.md) |
+| Fatima | Job Management and CLI | [Implementation Guide](sprint-1/fatima.md) |
+
+Members should follow their task priorities, coordinate
+shared interfaces and report blockers through the
+Sprint 1 stand-up issue.
+
+The guides support the GitHub issues and do not replace
+their acceptance criteria.
