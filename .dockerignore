@@ -1,0 +1,17 @@
+.git
+.github
+.vscode
+.idea
+node_modules
+build
+dist
+*.o
+*.log
+*.core
+core
+judgebox
+.env
+.env.*
+!.env.example
+*.pem
+*.key
