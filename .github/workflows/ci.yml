@@ -1,4 +1,4 @@
-﻿name: JudgeBox CI
+name: JudgeBox CI
 
 on:
   pull_request:
@@ -33,6 +33,9 @@ jobs:
       - name: Build JudgeBox
         run: make
 
+      - name: Check all OS core modules
+        run: make check
+
       - name: Verify executable
         run: |
           if [ -x ./judgebox ]; then
@@ -41,6 +44,9 @@ jobs:
             echo "JudgeBox executable was not generated."
             exit 1
           fi
+
+      - name: Run JudgeBox
+        run: timeout 10s ./judgebox
 
       - name: Run automated tests
         run: |
