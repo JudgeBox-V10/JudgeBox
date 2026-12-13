@@ -49,3 +49,12 @@ rebuild:
 	$(MAKE) all
 
 -include $(DEPS)
+
+.PHONY: test
+
+test: $(BUILD_DIR)/test_process_status
+	./$(BUILD_DIR)/test_process_status
+
+$(BUILD_DIR)/test_process_status: tests/test_process_status.cpp src/process_status.cpp include/process_status.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_process_status.cpp src/process_status.cpp $(LDLIBS) -o $@
