@@ -1,18 +1,51 @@
-CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra -pthread -Iinclude
+CXX := g++
 
-SRC = $(wildcard src/*.cpp)
-TARGET = judgebox
+CXXFLAGS := -std=c++17 -Wall -Wextra -g -pthread
 
-.PHONY: all run clean
+CPPFLAGS := -Iinclude
+
+DEPFLAGS := -MMD -MP
+
+LDLIBS := -pthread
+
+TARGET := judgebox
+
+BUILD_DIR := build
+
+# Temporary architecture-stage executable
+SRC := src/main.cpp
+
+# All modules for compilation checks
+ALL_SRC := $(wildcard src/*.cpp)
+
+OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SRC))
+
+ALL_OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(ALL_SRC))
+
+DEPS := $(ALL_OBJ:.o=.d)
+
+.PHONY: all run clean check rebuild
 
 all: $(TARGET)
 
-$(TARGET): $(SRC)
-	$(CXX) $(CXXFLAGS) $(SRC) -o $(TARGET)
+$(TARGET): $(OBJ)
+	$(CXX) $(OBJ) $(LDLIBS) -o $@
+
+$(BUILD_DIR)/%.o: src/%.cpp
+	mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+
+check: $(ALL_OBJ)
+	@echo "All source files compiled successfully."
 
 run: $(TARGET)
 	./$(TARGET)
 
 clean:
-	rm -f $(TARGET)
+	rm -rf $(BUILD_DIR) $(TARGET)
+
+rebuild:
+	$(MAKE) clean
+	$(MAKE) all
+
+-include $(DEPS)
