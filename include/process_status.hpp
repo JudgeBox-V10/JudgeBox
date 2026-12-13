@@ -1,7 +1,9 @@
 #pragma once
 
 #include <optional>
+#include "types.hpp"
 
+// TECH-13 process status interpretation
 enum class ProcessTermination {
     Unavailable,
     Exited,
@@ -16,5 +18,19 @@ struct ProcessInfo {
     std::optional<int> signal_number;
 };
 
-// Pass the status collected by waitpid(), or std::nullopt if it is unavailable.
 ProcessInfo interpret_process_status(std::optional<int> status);
+
+// TECH-01 architecture interface
+namespace judgebox {
+
+    struct ProcessStatus {
+        bool exitedNormally = false;
+        bool terminatedBySignal = false;
+
+        std::optional<int> exitCode;
+        std::optional<int> terminationSignal;
+    };
+
+    ProcessStatus decodeProcessStatus(int rawStatus);
+
+}

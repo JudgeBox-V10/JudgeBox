@@ -1,0 +1,65 @@
+name: JudgeBox CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+  push:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and Test
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install C++ dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential
+
+      - name: Clean previous build
+        run: make clean
+
+      - name: Build JudgeBox
+        run: make
+
+      - name: Check all OS core modules
+        run: make check
+
+      - name: Verify executable
+        run: |
+          if [ -x ./judgebox ]; then
+            echo "JudgeBox executable generated successfully."
+          else
+            echo "JudgeBox executable was not generated."
+            exit 1
+          fi
+
+      - name: Run JudgeBox
+        run: timeout 10s ./judgebox
+
+      - name: Run automated tests
+        run: |
+          if grep -Eq '^[[:space:]]*test[[:space:]]*:' Makefile; then
+            make test
+          else
+            echo "No test target available. Skipping tests."
+          fi
+
+      - name: Build Docker image
+        run: |
+          if [ -f Dockerfile ]; then
+            docker build -t judgebox-core:ci .
+          else
+            echo "Dockerfile not available. Skipping Docker build."
+          fi

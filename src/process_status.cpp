@@ -41,3 +41,25 @@ ProcessInfo interpret_process_status(std::optional<int> status) {
         std::nullopt
     };
 }
+
+namespace judgebox {
+
+    ProcessStatus decodeProcessStatus(int rawStatus) {
+        const ProcessInfo info =
+            interpret_process_status(rawStatus);
+
+        ProcessStatus result;
+
+        result.exitedNormally =
+            info.termination == ProcessTermination::Exited;
+
+        result.terminatedBySignal =
+            info.termination == ProcessTermination::Signaled;
+
+        result.exitCode = info.exit_code;
+        result.terminationSignal = info.signal_number;
+
+        return result;
+    }
+
+}
