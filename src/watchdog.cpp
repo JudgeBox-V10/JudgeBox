@@ -1,5 +1,7 @@
 #include "watchdog.hpp"
 
+#include <sys/wait.h>
+#include <csignal>
 #include <sys/resource.h>
 #include <cerrno>
 #include <cstring>
@@ -66,6 +68,12 @@ namespace judgebox {
     )
     {
         return elapsedMilliseconds(start) >= timeoutMs;
+    }
+
+    bool isCpuTimeout(int rawStatus)
+    {
+        return WIFSIGNALED(rawStatus) &&
+               WTERMSIG(rawStatus) == SIGXCPU;
     }
 
 }

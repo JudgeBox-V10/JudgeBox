@@ -22,6 +22,7 @@ namespace judgebox {
         std::uint64_t timeoutMs
     );
 
+   bool isCpuTimeout(int rawStatus);
 }
 
 #endif
