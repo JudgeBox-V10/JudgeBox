@@ -6,15 +6,17 @@
 
 namespace judgebox {
 
-    using WatchdogClock =
-        std::chrono::steady_clock;
+    using WatchdogClock = std::chrono::steady_clock;
 
-    // Calculate elapsed time in milliseconds
+    bool applyCpuLimit(
+        const ResourceLimits& limits,
+        std::string& errorMessage
+    );
+
     std::uint64_t elapsedMilliseconds(
         WatchdogClock::time_point start
     );
 
-    // Check whether the time limit has been reached
     bool hasTimedOut(
         WatchdogClock::time_point start,
         std::uint64_t timeoutMs
