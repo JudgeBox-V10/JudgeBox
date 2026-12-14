@@ -3,17 +3,20 @@
 
 #include <vector>
 #include "types.hpp"
-
+#include <string>
 namespace judgebox {
 
     class WorkerPool {
 
-    private:
-
+  private:
         std::vector<WorkerInfo> workers;
+        std::vector<EvaluationResult> completedResults;
+        std::vector<std::string> failedJobs;
 
     public:
-
+        const std::vector<std::string>& getFailedJobs() const {
+    return failedJobs;
+}
         WorkerPool() = default;
 
         WorkerPool(const WorkerPool&) = delete;
