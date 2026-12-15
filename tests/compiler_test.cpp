@@ -116,43 +116,48 @@ int main() {
 
     report(3, result3.status == CompilationStatus::INTERNAL_ERROR);
 
-    // TEST 4: Compilation Timeout
+// TEST 4: Compilation Timeout
+// TEST 4: Compilation Timeout
+std::cout << "\nTEST 4: Compilation Timeout\n";
 
-    std::cout << "\nTEST 4: Compilation Timeout\n";
+// Create the temporary script inside Linux's /tmp directory.
+// This avoids Windows Docker bind-mount permission problems.
+fs::path slowCompiler =
+    fs::temp_directory_path() / "judgebox-slow-compiler-TEST-004.sh";
 
-    fs::path slowCompiler = testsDir / "slow-compiler.sh";
+fs::remove(slowCompiler);
 
-    writeFile(
-        slowCompiler,
-        "#!/bin/sh\n"
-        "sleep 3\n"
-        "exec /usr/bin/g++ \"$@\"\n"
-    );
+writeFile(
+    slowCompiler,
+    "#!/bin/sh\n"
+    "sleep 3\n"
+    "exec /usr/bin/g++ \"$@\"\n"
+);
 
-    fs::permissions(
-        slowCompiler,
-        fs::perms::owner_read |
-        fs::perms::owner_write |
-        fs::perms::owner_exec |
-        fs::perms::group_read |
-        fs::perms::group_exec |
-        fs::perms::others_read |
-        fs::perms::others_exec,
-        fs::perm_options::replace
-    );
+fs::permissions(
+    slowCompiler,
+    fs::perms::owner_read |
+    fs::perms::owner_write |
+    fs::perms::owner_exec,
+    fs::perm_options::replace
+);
 
-    Job job4;
-    job4.id = "TEST-004";
-    job4.sourcePath = (testsDir / "valid.cpp").string();
-    job4.workspacePath = workspace("test_004");
+Job job4;
+job4.id = "TEST-004";
+job4.sourcePath = (testsDir / "valid.cpp").string();
+job4.workspacePath = workspace("test_004");
 
-    JudgeConfig timeoutConfig = config;
-    timeoutConfig.compilerPath = slowCompiler.string();
-    timeoutConfig.compileTimeoutMs = 500;
+JudgeConfig timeoutConfig = config;
+timeoutConfig.compilerPath = slowCompiler.string();
+timeoutConfig.compileTimeoutMs = 500;
 
-    CompilationResult result4 = compile(job4, timeoutConfig);
+CompilationResult result4 = compile(job4, timeoutConfig);
 
-    report(4, result4.status == CompilationStatus::TIMEOUT);
+// Remove the temporary script after compilation.
+fs::remove(slowCompiler);
+
+report(4, result4.status == CompilationStatus::TIMEOUT);
+
 
     // TEST 5: Compiler Invocation Failure
 
