@@ -1,41 +1,81 @@
+
 #ifndef JUDGEBOX_JOB_QUEUE_HPP
 #define JUDGEBOX_JOB_QUEUE_HPP
 
 #include <queue>
 #include <cstddef>
+#include <string>
+#include <optional>
+#include <mutex>
+
 #include "types.hpp"
 
 namespace judgebox {
 
-    class JobQueue {
+class JobQueue {
+private:
+    std::queue<Job> jobs;
+    std::size_t capacity;
+    mutable std::mutex mutex;
 
-    private:
+public:
+    explicit JobQueue(std::size_t maxCapacity)
+        : capacity(maxCapacity) {}
 
-        std::queue<Job> jobs;
+    JobQueue(const JobQueue&) = delete;
+    JobQueue& operator=(const JobQueue&) = delete;
 
-        std::size_t capacity;
+    bool enqueue(const Job& job, std::string& errorMessage) {
+        std::lock_guard<std::mutex> lock(mutex);
 
-    public:
+        if (jobs.size() >= capacity) {
+            errorMessage = "Job queue is full.";
+            return false;
+        }
 
-        explicit JobQueue(std::size_t maxCapacity);
+        jobs.push(job);
+        return true;
+    }
 
-        bool enqueue(
-            const Job& job,
-            std::string& errorMessage
-        );
+    std::optional<Job> dequeue() {
+        std::lock_guard<std::mutex> lock(mutex);
 
-        std::optional<Job> dequeue();
+        if (jobs.empty()) {
+            return std::nullopt;
+        }
 
-        const Job* front() const;
+        Job job = jobs.front();
+        jobs.pop();
+        return job;
+    }
 
-        bool empty() const;
+    const Job* front() const {
+        // Do not use this method concurrently with queue modifications.
+        if (jobs.empty()) return nullptr;
+        return &jobs.front();
+    }
 
-        bool full() const;
+    bool empty() const {
+        std::lock_guard<std::mutex> lock(mutex);
+        return jobs.empty();
+    }
 
-        std::size_t size() const;
+    bool full() const {
+        std::lock_guard<std::mutex> lock(mutex);
+        return jobs.size() >= capacity;
+    }
 
-        void clear();
-    };
+    std::size_t size() const {
+        std::lock_guard<std::mutex> lock(mutex);
+        return jobs.size();
+    }
+
+    void clear() {
+        std::lock_guard<std::mutex> lock(mutex);
+        std::queue<Job> emptyQueue;
+        jobs.swap(emptyQueue);
+    }
+};
 
 }
 
