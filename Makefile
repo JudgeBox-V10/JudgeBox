@@ -1,4 +1,3 @@
-
 CXX := g++
 
 CXXFLAGS := -std=c++17 -Wall -Wextra -g -pthread
@@ -19,15 +18,22 @@ OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SRC))
 ALL_OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(ALL_SRC))
 DEPS := $(ALL_OBJ:.o=.d)
 
-# US-05 compiler tests
+# Test executables
 COMPILER_TEST := $(BUILD_DIR)/compiler_test
+PROCESS_STATUS_TEST := $(BUILD_DIR)/test_process_status
+WATCHDOG_TEST := $(BUILD_DIR)/test_watchdog
+TIMEOUT_TEST := $(BUILD_DIR)/test_timeout
+LIMITS_TEST := $(BUILD_DIR)/test_limits
+COMPARATOR_TEST := $(BUILD_DIR)/test_comparator
+
 COMPILER_TEST_SRC := tests/compiler_test.cpp src/compiler.cpp
 
-# Existing process status tests
-PROCESS_STATUS_TEST := $(BUILD_DIR)/test_process_status
+.PHONY: all run clean check rebuild test \
+        test-compiler test-process-status \
+        test-watchdog test-timeout test-limits \
+        test-comparator
 
-.PHONY: all run clean check test rebuild
-
+# Build main application
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
@@ -44,66 +50,65 @@ check: $(ALL_OBJ)
 run: $(TARGET)
 	./$(TARGET)
 
-# Build US-05 compiler tests
+# Run all test suites
+test: test-compiler test-process-status test-watchdog \
+      test-timeout test-limits test-comparator
+	@echo "All test suites passed successfully."
+
+# US-05 automatic compilation tests
+test-compiler: $(COMPILER_TEST)
+	timeout 180s ./$(COMPILER_TEST)
+
 $(COMPILER_TEST): $(COMPILER_TEST_SRC) include/compiler.hpp include/types.hpp
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(COMPILER_TEST_SRC) $(LDLIBS) -o $@
 
-# Build process status tests
+# TECH-13 process status tests
+test-process-status: $(PROCESS_STATUS_TEST)
+	./$(PROCESS_STATUS_TEST)
+
 $(PROCESS_STATUS_TEST): tests/test_process_status.cpp src/process_status.cpp include/process_status.hpp
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_process_status.cpp src/process_status.cpp $(LDLIBS) -o $@
 
-# Run both test suites
-test: $(COMPILER_TEST) $(PROCESS_STATUS_TEST)
-	./$(COMPILER_TEST)
-	./$(PROCESS_STATUS_TEST)
+# TECH-03 watchdog tests
+test-watchdog: $(WATCHDOG_TEST)
+	timeout 15s ./$(WATCHDOG_TEST)
 
+$(WATCHDOG_TEST): tests/test_watchdog.cpp src/watchdog.cpp include/watchdog.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_watchdog.cpp src/watchdog.cpp $(LDLIBS) -o $@
+
+# TECH-03 timeout tests
+test-timeout: $(TIMEOUT_TEST)
+	timeout 15s ./$(TIMEOUT_TEST)
+
+$(TIMEOUT_TEST): tests/test_timeout.cpp src/watchdog.cpp src/process_control.cpp include/watchdog.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_timeout.cpp src/watchdog.cpp src/process_control.cpp $(LDLIBS) -o $@
+
+# TECH-04 resource limit tests
+test-limits: $(LIMITS_TEST)
+	timeout 15s ./$(LIMITS_TEST)
+
+$(LIMITS_TEST): tests/test_limits.cpp src/limits.cpp src/watchdog.cpp include/limits.hpp include/watchdog.hpp include/types.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_limits.cpp src/limits.cpp src/watchdog.cpp $(LDLIBS) -o $@
+
+# TECH-14 output comparator tests
+test-comparator: $(COMPARATOR_TEST)
+	./$(COMPARATOR_TEST)
+
+$(COMPARATOR_TEST): tests/test_comparator.cpp src/comparator.cpp include/comparator.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_comparator.cpp src/comparator.cpp $(LDLIBS) -o $@
+
+# Cleanup
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET)
-
 
 rebuild:
 	$(MAKE) clean
 	$(MAKE) all
 
 -include $(DEPS)
-
-
-# Run both test suites
-.PHONY: test-compiler test-process-status
-
-test: test-compiler test-process-status
-
-test-compiler: $(COMPILER_TEST)
-	timeout 180s ./$(COMPILER_TEST)
-
-test-process-status: $(PROCESS_STATUS_TEST)
-	./$(PROCESS_STATUS_TEST)
-
-# TECH-03 watchdog and timeout tests
-.PHONY: test-watchdog test-timeout test-limits
-
-test: test-watchdog test-timeout test-limits
-
-test-watchdog: $(BUILD_DIR)/test_watchdog
-	timeout 15s ./$(BUILD_DIR)/test_watchdog
-
-$(BUILD_DIR)/test_watchdog: tests/test_watchdog.cpp src/watchdog.cpp
-	mkdir -p $(BUILD_DIR)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ $(LDLIBS) -o $@
-
-test-timeout: $(BUILD_DIR)/test_timeout
-	timeout 15s ./$(BUILD_DIR)/test_timeout
-
-$(BUILD_DIR)/test_timeout: tests/test_timeout.cpp src/watchdog.cpp src/process_control.cpp
-	mkdir -p $(BUILD_DIR)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ $(LDLIBS) -o $@
-
-# TECH-04 resource limits tests
-test-limits: $(BUILD_DIR)/test_limits
-	timeout 15s ./$(BUILD_DIR)/test_limits
-
-$(BUILD_DIR)/test_limits: tests/test_limits.cpp src/limits.cpp src/watchdog.cpp
-	mkdir -p $(BUILD_DIR)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ $(LDLIBS) -o $@
