@@ -1,15 +1,9 @@
-#ifndef JUDGEBOX_COMPILER_HPP
-#define JUDGEBOX_COMPILER_HPP
+
+#ifndef COMPILER_HPP
+#define COMPILER_HPP
 
 #include "types.hpp"
 
-namespace judgebox {
+CompilationResult compile(const Job& job);
 
-    CompilationResult compile(
-        const Job& job,
-        const JudgeConfig& config
-    );
-
-}
-
-#endif
+#endif // COMPILER_HPP
