@@ -1,37 +1,71 @@
 
-CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra -pthread -Iinclude
+CXX := g++
 
-SRC = $(wildcard src/*.cpp)
-TARGET = judgebox
+CXXFLAGS := -std=c++17 -Wall -Wextra -g -pthread
+CPPFLAGS := -Iinclude
+DEPFLAGS := -MMD -MP
+LDLIBS := -pthread
 
-TEST_TARGET = compiler_test
-TEST_SRC = tests/compiler_test.cpp src/compiler.cpp
+TARGET := judgebox
+BUILD_DIR := build
 
-.PHONY: all run clean check test
+# Main application
+SRC := src/main.cpp
 
-# Build the main application
+# All source files for compilation checks
+ALL_SRC := $(wildcard src/*.cpp)
+
+OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SRC))
+ALL_OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(ALL_SRC))
+DEPS := $(ALL_OBJ:.o=.d)
+
+# US-05 compiler tests
+COMPILER_TEST := $(BUILD_DIR)/compiler_test
+COMPILER_TEST_SRC := tests/compiler_test.cpp src/compiler.cpp
+
+# Existing process status tests
+PROCESS_STATUS_TEST := $(BUILD_DIR)/test_process_status
+
+.PHONY: all run clean check test rebuild
+
 all: $(TARGET)
 
-$(TARGET): $(SRC)
-	$(CXX) $(CXXFLAGS) $(SRC) -o $(TARGET)
+$(TARGET): $(OBJ)
+	$(CXX) $(OBJ) $(LDLIBS) -o $@
 
-# Run the main application
+$(BUILD_DIR)/%.o: src/%.cpp
+	mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+
+# Compile all OS core modules
+check: $(ALL_OBJ)
+	@echo "All source files compiled successfully."
+
 run: $(TARGET)
 	./$(TARGET)
 
-# Build the compiler test executable
-$(TEST_TARGET): $(TEST_SRC)
-	$(CXX) $(CXXFLAGS) $(TEST_SRC) -o $(TEST_TARGET)
+# Build US-05 compiler tests
+$(COMPILER_TEST): $(COMPILER_TEST_SRC)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(COMPILER_TEST_SRC) $(LDLIBS) -o $@
 
-# Build and execute compiler tests
-check: $(TEST_TARGET)
-	./$(TEST_TARGET)
+# Build process status tests
+$(PROCESS_STATUS_TEST): tests/test_process_status.cpp src/process_status.cpp include/process_status.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_process_status.cpp src/process_status.cpp $(LDLIBS) -o $@
 
-# Alias for check
-test: check
+# Run both test suites
+test: $(COMPILER_TEST) $(PROCESS_STATUS_TEST)
+	./$(COMPILER_TEST)
+	./$(PROCESS_STATUS_TEST)
 
-# Remove generated executables
 clean:
-	rm -f $(TARGET) $(TEST_TARGET)
+	rm -rf $(BUILD_DIR) $(TARGET)
+
+rebuild:
+	$(MAKE) clean
+	$(MAKE) all
+
+-include $(DEPS)
+
 

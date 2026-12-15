@@ -1,13 +1,18 @@
 
 #include "compiler.hpp"
-#include <thread>
-#include <vector>
+
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <thread>
+#include <vector>
+#include <chrono>
+#include <system_error>
+
 #include <sys/wait.h>
+#include <unistd.h>
 
 namespace fs = std::filesystem;
 using namespace judgebox;
@@ -20,132 +25,168 @@ int main() {
 
     fs::create_directories(testsDir);
     fs::create_directories(workspacesDir);
-    // Create a valid C++ submission
-    {
-       std::ofstream file(testsDir / "valid.cpp");
-        file << "#include <iostream>\n"
-             << "int main() {\n"
-             << "    std::cout << \"Hello JudgeBox!\";\n"
-             << "    return 0;\n"
-             << "}\n";
-    }
 
-    // Create an invalid C++ submission
-    {
-        std::ofstream file("/app/tests/invalid.cpp");
-        file << "int main() {\n"
-             << "    this is invalid code;\n"
-             << "}\n";
-    }
+    int failures = 0;
+
+    auto report = [&](int number, bool passed) {
+        std::cout << "Status: "
+                  << (passed ? "PASSED" : "FAILED")
+                  << "\n";
+
+        if (!passed) {
+            ++failures;
+            std::cerr << "TEST " << number << " FAILED.\n";
+        }
+    };
+
+    auto workspace = [&](const std::string& name) {
+        fs::path path = workspacesDir / name;
+        fs::create_directories(path);
+        return path.string();
+    };
+
+    auto writeFile = [](const fs::path& path,
+                        const std::string& content) {
+        std::ofstream file(path);
+        if (!file) {
+            throw std::runtime_error(
+                "Unable to create test file: " + path.string()
+            );
+        }
+        file << content;
+    };
+
+    // Create test source files.
+
+    writeFile(
+        testsDir / "valid.cpp",
+        "#include <iostream>\n"
+        "int main() {\n"
+        "    std::cout << \"Hello JudgeBox!\";\n"
+        "    return 0;\n"
+        "}\n"
+    );
+
+    writeFile(
+        testsDir / "invalid.cpp",
+        "int main() {\n"
+        "    this is invalid code;\n"
+        "}\n"
+    );
 
     JudgeConfig config;
     config.compilerPath = "/usr/bin/g++";
 
-    // TEST 1: Successful compilation
+    // TEST 1: Successful Compilation
+
     std::cout << "\nTEST 1: Successful Compilation\n";
 
     Job job1;
     job1.id = "TEST-001";
-    job1.sourcePath = "/app/tests/valid.cpp";
-    job1.workspacePath = "/app/workspaces";
+    job1.sourcePath = (testsDir / "valid.cpp").string();
+    job1.workspacePath = workspace("test_001");
 
     CompilationResult result1 = compile(job1, config);
 
-    std::cout << "Status: "
-              << (result1.status == CompilationStatus::SUCCESS
-                      ? "PASSED" : "FAILED")
-              << "\n";
+    report(1, result1.status == CompilationStatus::SUCCESS);
 
-    std::cout << "Diagnostics: "
-              << result1.diagnostics << "\n";
+    // TEST 2: Invalid C++ Code
 
-    // TEST 2: Invalid C++ code
     std::cout << "\nTEST 2: Invalid C++ Code\n";
 
     Job job2;
     job2.id = "TEST-002";
-    job2.sourcePath = "/app/tests/invalid.cpp";
-    job2.workspacePath = "/app/workspaces";
+    job2.sourcePath = (testsDir / "invalid.cpp").string();
+    job2.workspacePath = workspace("test_002");
 
     CompilationResult result2 = compile(job2, config);
 
-    std::cout << "Status: "
-              << (result2.status == CompilationStatus::COMPILE_ERROR
-                      ? "PASSED" : "FAILED")
-              << "\n";
+    report(2, result2.status == CompilationStatus::COMPILE_ERROR);
 
-    // TEST 3: Missing source file
+    // TEST 3: Missing Source File
+
     std::cout << "\nTEST 3: Missing Source File\n";
 
     Job job3;
     job3.id = "TEST-003";
-    job3.sourcePath = "/app/tests/missing.cpp";
-    job3.workspacePath = "/app/workspaces";
+    job3.sourcePath = (testsDir / "missing.cpp").string();
+    job3.workspacePath = workspace("test_003");
 
     CompilationResult result3 = compile(job3, config);
 
-    std::cout << "Status: "
-              << (result3.status == CompilationStatus::INTERNAL_ERROR
-                      ? "PASSED" : "FAILED")
-              << "\n";
+    report(3, result3.status == CompilationStatus::INTERNAL_ERROR);
 
-    std::cout << "Error: "
-              << result3.errorMessage << "\n";
+    // TEST 4: Compilation Timeout
 
-    // TEST 4: Compilation timeout
     std::cout << "\nTEST 4: Compilation Timeout\n";
+
+    fs::path slowCompiler = testsDir / "slow-compiler.sh";
+
+    writeFile(
+        slowCompiler,
+        "#!/bin/sh\n"
+        "sleep 3\n"
+        "exec /usr/bin/g++ \"$@\"\n"
+    );
+
+    fs::permissions(
+        slowCompiler,
+        fs::perms::owner_read |
+        fs::perms::owner_write |
+        fs::perms::owner_exec |
+        fs::perms::group_read |
+        fs::perms::group_exec |
+        fs::perms::others_read |
+        fs::perms::others_exec,
+        fs::perm_options::replace
+    );
 
     Job job4;
     job4.id = "TEST-004";
-    job4.sourcePath = "/app/tests/valid.cpp";
-    job4.workspacePath = "/app/workspaces";
+    job4.sourcePath = (testsDir / "valid.cpp").string();
+    job4.workspacePath = workspace("test_004");
 
     JudgeConfig timeoutConfig = config;
-    timeoutConfig.compileTimeoutMs = 1;
+    timeoutConfig.compilerPath = slowCompiler.string();
+    timeoutConfig.compileTimeoutMs = 500;
 
     CompilationResult result4 = compile(job4, timeoutConfig);
 
-    std::cout << "Status: "
-              << (result4.status == CompilationStatus::TIMEOUT
-                      ? "PASSED" : "FAILED")
-              << "\n";
+    report(4, result4.status == CompilationStatus::TIMEOUT);
 
-    std::cout << "\nAll compiler tests completed.\n";
-        // TEST 5: Compiler invocation failure
+    // TEST 5: Compiler Invocation Failure
+
     std::cout << "\nTEST 5: Compiler Invocation Failure\n";
 
     Job job5;
     job5.id = "TEST-005";
-    job5.sourcePath = "/app/tests/valid.cpp";
-    job5.workspacePath = "/app/workspaces";
+    job5.sourcePath = (testsDir / "valid.cpp").string();
+    job5.workspacePath = workspace("test_005");
 
     JudgeConfig badCompilerConfig = config;
-    badCompilerConfig.compilerPath = "/usr/bin/nonexistent-compiler";
+    badCompilerConfig.compilerPath =
+        "/usr/bin/nonexistent-compiler";
 
     CompilationResult result5 = compile(job5, badCompilerConfig);
 
-    std::cout << "Status: "
-              << (result5.status == CompilationStatus::INTERNAL_ERROR
-                      ? "PASSED" : "FAILED")
-              << "\n";
+    report(5, result5.status == CompilationStatus::INTERNAL_ERROR);
 
-    std::cout << "Error: "
-              << result5.errorMessage << "\n";
-        // TEST 6: Large Compiler Diagnostics
+    // TEST 6: Large Compiler Diagnostics
+
     std::cout << "\nTEST 6: Large Compiler Diagnostics\n";
 
-    {
-        std::ofstream file("/app/tests/noisy.cpp");
+    std::string noisyCode;
 
-        for (int i = 0; i < 1000; i++) {
-            file << "this is invalid C++ code;\n";
-        }
+    for (int i = 0; i < 1000; i++) {
+        noisyCode += "this is invalid C++ code;\n";
     }
+
+    writeFile(testsDir / "noisy.cpp", noisyCode);
 
     Job job6;
     job6.id = "TEST-006";
-    job6.sourcePath = "/app/tests/noisy.cpp";
-    job6.workspacePath = "/app/workspaces";
+    job6.sourcePath = (testsDir / "noisy.cpp").string();
+    job6.workspacePath = workspace("test_006");
 
     JudgeConfig diagnosticConfig = config;
     diagnosticConfig.maxCompilerOutputBytes = 1024;
@@ -156,32 +197,27 @@ int main() {
         result6.status == CompilationStatus::COMPILE_ERROR &&
         result6.diagnosticsTruncated;
 
-    std::cout << "Status: "
-              << (test6Passed ? "PASSED" : "FAILED")
-              << "\n";
+    report(6, test6Passed);
 
-    std::cout << "Diagnostics truncated: "
-              << (result6.diagnosticsTruncated ? "YES" : "NO")
-              << "\n";
-                  // TEST 7: Concurrent Compilation
+    // TEST 7: Concurrent Compilation
+
     std::cout << "\nTEST 7: Concurrent Compilation\n";
 
     const int jobCount = 5;
-    std::vector<CompilationResult> results(jobCount);
+
+    std::vector<CompilationResult> results7(jobCount);
     std::vector<std::thread> workers;
 
     for (int i = 0; i < jobCount; i++) {
+
         Job job;
         job.id = "CONCURRENT-" + std::to_string(i);
-
-        job.sourcePath = "/app/tests/valid.cpp";
+        job.sourcePath = (testsDir / "valid.cpp").string();
         job.workspacePath =
-            "/app/workspaces/concurrent_" + std::to_string(i);
-
-        fs::create_directories(job.workspacePath);
+            workspace("concurrent_" + std::to_string(i));
 
         workers.emplace_back([&, i, job]() {
-            results[i] = compile(job, config);
+            results7[i] = compile(job, config);
         });
     }
 
@@ -189,31 +225,29 @@ int main() {
         worker.join();
     }
 
-    bool allPassed = true;
+    bool test7Passed = true;
 
-    for (const auto& result : results) {
+    for (const auto& result : results7) {
         if (result.status != CompilationStatus::SUCCESS) {
-            allPassed = false;
+            test7Passed = false;
         }
     }
 
-    std::cout << "Status: "
-              << (allPassed ? "PASSED" : "FAILED")
-              << "\n";
-                  // TEST 8: 50 Sequential Compilations
+    report(7, test7Passed);
+
+    // TEST 8: 50 Sequential Compilations
+
     std::cout << "\nTEST 8: 50 Sequential Compilations\n";
 
     int successfulJobs = 0;
 
     for (int i = 0; i < 50; i++) {
+
         Job job;
-
         job.id = "SEQUENTIAL-" + std::to_string(i);
-        job.sourcePath = "/app/tests/valid.cpp";
+        job.sourcePath = (testsDir / "valid.cpp").string();
         job.workspacePath =
-            "/app/workspaces/sequential_" + std::to_string(i);
-
-        fs::create_directories(job.workspacePath);
+            workspace("sequential_" + std::to_string(i));
 
         CompilationResult result = compile(job, config);
 
@@ -225,25 +259,25 @@ int main() {
     std::cout << "Successful jobs: "
               << successfulJobs << "/50\n";
 
-    std::cout << "Status: "
-              << (successfulJobs == 50 ? "PASSED" : "FAILED")
-              << "\n";
-                  // TEST 9: Recovery After Compilation Failure
+    report(8, successfulJobs == 50);
+
+    // TEST 9: Recovery After Compilation Failure
+
     std::cout << "\nTEST 9: Recovery After Failure\n";
 
-    fs::create_directories("/app/workspaces/recovery");
+    std::string recoveryWorkspace = workspace("recovery");
 
     Job failedJob;
     failedJob.id = "TEST-009-A";
-    failedJob.sourcePath = "/app/tests/invalid.cpp";
-    failedJob.workspacePath = "/app/workspaces/recovery";
+    failedJob.sourcePath = (testsDir / "invalid.cpp").string();
+    failedJob.workspacePath = recoveryWorkspace;
 
     CompilationResult failedResult = compile(failedJob, config);
 
     Job recoveryJob;
     recoveryJob.id = "TEST-009-B";
-    recoveryJob.sourcePath = "/app/tests/valid.cpp";
-    recoveryJob.workspacePath = "/app/workspaces/recovery";
+    recoveryJob.sourcePath = (testsDir / "valid.cpp").string();
+    recoveryJob.workspacePath = recoveryWorkspace;
 
     CompilationResult recoveryResult = compile(recoveryJob, config);
 
@@ -251,26 +285,25 @@ int main() {
         failedResult.status == CompilationStatus::COMPILE_ERROR &&
         recoveryResult.status == CompilationStatus::SUCCESS;
 
-    std::cout << "Status: "
-              << (test9Passed ? "PASSED" : "FAILED")
-              << "\n";
-        // TEST 10: Executable Integration
-    std::cout << "\nTEST 10: Executable Integration\n";
+    report(9, test9Passed);
 
-    fs::create_directories("/app/workspaces/integration");
+    // TEST 10: Executable Integration
+
+    std::cout << "\nTEST 10: Executable Integration\n";
 
     Job job10;
     job10.id = "TEST-010";
-    job10.sourcePath = "/app/tests/valid.cpp";
-    job10.workspacePath = "/app/workspaces/integration";
+    job10.sourcePath = (testsDir / "valid.cpp").string();
+    job10.workspacePath = workspace("integration");
 
     CompilationResult result10 = compile(job10, config);
 
     bool executionPassed = false;
 
     if (result10.status == CompilationStatus::SUCCESS) {
+
         int exitStatus = std::system(
-            "/app/workspaces/integration/judgebox_submission"
+            ("\"" + result10.executablePath + "\"").c_str()
         );
 
         executionPassed =
@@ -279,26 +312,22 @@ int main() {
             WEXITSTATUS(exitStatus) == 0;
     }
 
-    std::cout << "Status: "
-              << (executionPassed ? "PASSED" : "FAILED")
-              << "\n";
-     
-         // TEST 11: Warnings Captured While Compilation Succeeds
+    report(10, executionPassed);
+
+    // TEST 11: Compiler Warnings
+
     std::cout << "\nTEST 11: Compiler Warnings\n";
 
-    {
-        std::ofstream file("/app/tests/warning.cpp");
-
-        file << "#warning This is a test warning\n"
-             << "int main() { return 0; }\n";
-    }
-
-    fs::create_directories("/app/workspaces/warnings");
+    writeFile(
+        testsDir / "warning.cpp",
+        "#warning This is a test warning\n"
+        "int main() { return 0; }\n"
+    );
 
     Job job11;
     job11.id = "TEST-011";
-    job11.sourcePath = "/app/tests/warning.cpp";
-    job11.workspacePath = "/app/workspaces/warnings";
+    job11.sourcePath = (testsDir / "warning.cpp").string();
+    job11.workspacePath = workspace("warnings");
 
     CompilationResult result11 = compile(job11, config);
 
@@ -306,65 +335,58 @@ int main() {
         result11.status == CompilationStatus::SUCCESS &&
         result11.diagnostics.find("warning") != std::string::npos;
 
-    std::cout << "Status: "
-              << (test11Passed ? "PASSED" : "FAILED")
-              << "\n";
+    report(11, test11Passed);
 
-    std::cout << "Warning captured: "
-              << (result11.diagnostics.find("warning") != std::string::npos
-                      ? "YES" : "NO")
-              << "\n";
-        // TEST 12: Invalid Workspace
+    // TEST 12: Invalid Workspace
+
     std::cout << "\nTEST 12: Invalid Workspace\n";
 
-    {
-        std::ofstream file("/app/tests/not_a_workspace.txt");
-        file << "This is not a directory.";
-    }
+    fs::path invalidWorkspace =
+        testsDir / "not_a_workspace.txt";
+
+    writeFile(invalidWorkspace, "Not a directory.");
 
     Job job12;
     job12.id = "TEST-012";
-    job12.sourcePath = "/app/tests/valid.cpp";
-    job12.workspacePath = "/app/tests/not_a_workspace.txt";
+    job12.sourcePath = (testsDir / "valid.cpp").string();
+    job12.workspacePath = invalidWorkspace.string();
 
     CompilationResult result12 = compile(job12, config);
 
-    bool test12Passed =
-        result12.status == CompilationStatus::INTERNAL_ERROR;
+    report(12, result12.status == CompilationStatus::INTERNAL_ERROR);
 
-    std::cout << "Status: "
-              << (test12Passed ? "PASSED" : "FAILED")
-              << "\n";
-                  // TEST 13: Partial Executable Cleanup
+    // TEST 13: Partial Executable Cleanup
+
     std::cout << "\nTEST 13: Partial Executable Cleanup\n";
 
-    fs::create_directories("/app/workspaces/cleanup");
+    std::string cleanupWorkspace = workspace("cleanup");
 
     Job job13;
     job13.id = "TEST-013";
-    job13.sourcePath = "/app/tests/invalid.cpp";
-    job13.workspacePath = "/app/workspaces/cleanup";
+    job13.sourcePath = (testsDir / "invalid.cpp").string();
+    job13.workspacePath = cleanupWorkspace;
 
     CompilationResult result13 = compile(job13, config);
 
     bool executableExists13 =
-        fs::exists("/app/workspaces/cleanup/judgebox_submission");
+        fs::exists(
+            fs::path(cleanupWorkspace) / "judgebox_submission"
+        );
 
     bool test13Passed =
         result13.status == CompilationStatus::COMPILE_ERROR &&
         !executableExists13;
 
-    std::cout << "Status: "
-              << (test13Passed ? "PASSED" : "FAILED")
-              << "\n";    // TEST 14: Compilation Duration
-    std::cout << "\nTEST 14: Compilation Duration\n";
+    report(13, test13Passed);
 
-    fs::create_directories("/app/workspaces/duration");
+    // TEST 14: Compilation Duration
+
+    std::cout << "\nTEST 14: Compilation Duration\n";
 
     Job job14;
     job14.id = "TEST-014";
-    job14.sourcePath = "/app/tests/valid.cpp";
-    job14.workspacePath = "/app/workspaces/duration";
+    job14.sourcePath = (testsDir / "valid.cpp").string();
+    job14.workspacePath = workspace("duration");
 
     CompilationResult result14 = compile(job14, config);
 
@@ -375,15 +397,16 @@ int main() {
     std::cout << "Duration: "
               << result14.durationMs << " ms\n";
 
-    std::cout << "Status: "
-              << (test14Passed ? "PASSED" : "FAILED")
-              << "\n";    // TEST 15: Invalid Compilation Timeout
+    report(14, test14Passed);
+
+    // TEST 15: Invalid Compilation Timeout
+
     std::cout << "\nTEST 15: Invalid Compilation Timeout\n";
 
     Job job15;
     job15.id = "TEST-015";
-    job15.sourcePath = "/app/tests/valid.cpp";
-    job15.workspacePath = "/app/workspaces";
+    job15.sourcePath = (testsDir / "valid.cpp").string();
+    job15.workspacePath = workspace("test_015");
 
     JudgeConfig invalidTimeoutConfig = config;
     invalidTimeoutConfig.compileTimeoutMs = 0;
@@ -391,67 +414,61 @@ int main() {
     CompilationResult result15 =
         compile(job15, invalidTimeoutConfig);
 
-    bool test15Passed =
-        result15.status == CompilationStatus::INTERNAL_ERROR;
+    report(
+        15,
+        result15.status == CompilationStatus::INTERNAL_ERROR
+    );
 
-    std::cout << "Status: "
-              << (test15Passed ? "PASSED" : "FAILED")
-              << "\n";    // TEST 16: Workspace Isolation
+    // TEST 16: Workspace Isolation
+
     std::cout << "\nTEST 16: Workspace Isolation\n";
-
-    fs::create_directories("/app/workspaces/isolation_A");
-    fs::create_directories("/app/workspaces/isolation_B");
 
     Job job16A;
     job16A.id = "TEST-016-A";
-    job16A.sourcePath = "/app/tests/valid.cpp";
-    job16A.workspacePath = "/app/workspaces/isolation_A";
+    job16A.sourcePath = (testsDir / "valid.cpp").string();
+    job16A.workspacePath = workspace("isolation_A");
 
     Job job16B;
     job16B.id = "TEST-016-B";
-    job16B.sourcePath = "/app/tests/valid.cpp";
-    job16B.workspacePath = "/app/workspaces/isolation_B";
+    job16B.sourcePath = (testsDir / "valid.cpp").string();
+    job16B.workspacePath = workspace("isolation_B");
 
     CompilationResult result16A = compile(job16A, config);
     CompilationResult result16B = compile(job16B, config);
 
-    bool executableAExists =
-        fs::exists("/app/workspaces/isolation_A/judgebox_submission");
-
-    bool executableBExists =
-        fs::exists("/app/workspaces/isolation_B/judgebox_submission");
-
     bool test16Passed =
         result16A.status == CompilationStatus::SUCCESS &&
         result16B.status == CompilationStatus::SUCCESS &&
-        executableAExists &&
-        executableBExists &&
+        fs::exists(result16A.executablePath) &&
+        fs::exists(result16B.executablePath) &&
         result16A.executablePath != result16B.executablePath;
 
-    std::cout << "Status: "
-              << (test16Passed ? "PASSED" : "FAILED")
-              << "\n";
-                  // TEST 17: Arguments With Spaces And Special Characters
-    std::cout << "\nTEST 17: Arguments With Spaces And Special Characters\n";
+    report(16, test16Passed);
 
-    fs::create_directories("/app/tests/special files");
-    fs::create_directories("/app/workspaces/work space ; test");
+    // TEST 17: Arguments With Spaces And Special Characters
 
-    {
-        std::ofstream file(
-            "/app/tests/special files/program ; test.cpp"
-        );
+    std::cout
+        << "\nTEST 17: Arguments With Spaces And Special Characters\n";
 
-        file << "#include <iostream>\n"
-             << "int main() { std::cout << \"Special path works\"; }\n";
-    }
+    fs::path specialDirectory = testsDir / "special files";
+    fs::create_directories(specialDirectory);
+
+    fs::path specialSource =
+        specialDirectory / "program ; test.cpp";
+
+    writeFile(
+        specialSource,
+        "#include <iostream>\n"
+        "int main() {\n"
+        "    std::cout << \"Special path works\";\n"
+        "    return 0;\n"
+        "}\n"
+    );
 
     Job job17;
     job17.id = "TEST-017";
-    job17.sourcePath =
-        "/app/tests/special files/program ; test.cpp";
-    job17.workspacePath =
-        "/app/workspaces/work space ; test";
+    job17.sourcePath = specialSource.string();
+    job17.workspacePath = workspace("work space ; test");
 
     CompilationResult result17 = compile(job17, config);
 
@@ -459,18 +476,18 @@ int main() {
         result17.status == CompilationStatus::SUCCESS &&
         fs::exists(result17.executablePath);
 
-    std::cout << "Status: "
-              << (test17Passed ? "PASSED" : "FAILED")
-              << "\n";
-                  // TEST 18: Execution Prevention
+    report(17, test17Passed);
+
+    // TEST 18: Execution Prevention
+
     std::cout << "\nTEST 18: Execution Prevention\n";
 
-    fs::create_directories("/app/workspaces/prevention");
+    std::string preventionWorkspace = workspace("prevention");
 
     Job job18;
     job18.id = "TEST-018";
-    job18.sourcePath = "/app/tests/invalid.cpp";
-    job18.workspacePath = "/app/workspaces/prevention";
+    job18.sourcePath = (testsDir / "invalid.cpp").string();
+    job18.workspacePath = preventionWorkspace;
 
     CompilationResult result18 = compile(job18, config);
 
@@ -478,24 +495,23 @@ int main() {
         result18.status == CompilationStatus::SUCCESS;
 
     bool executableExists18 =
-        fs::exists("/app/workspaces/prevention/judgebox_submission");
+        fs::exists(
+            fs::path(preventionWorkspace) / "judgebox_submission"
+        );
 
     bool test18Passed =
         result18.status == CompilationStatus::COMPILE_ERROR &&
         !executionAllowed &&
         !executableExists18;
 
-    std::cout << "Status: "
-              << (test18Passed ? "PASSED" : "FAILED")
-              << "\n";
+    report(18, test18Passed);
 
-    std::cout << "Execution allowed: "
-              << (executionAllowed ? "YES" : "NO")
-              << "\n";
-                  // TEST 19: File Descriptor Cleanup
+    // TEST 19: File Descriptor Cleanup
+
     std::cout << "\nTEST 19: File Descriptor Cleanup\n";
 
     auto countOpenDescriptors = []() -> int {
+
         int count = 0;
 
         for (const auto& entry :
@@ -509,24 +525,32 @@ int main() {
 
     int descriptorsBefore = countOpenDescriptors();
 
-    for (int i = 0; i < 10; i++) {
-        Job job;
+    bool allCompilationsSucceeded = true;
 
+    for (int i = 0; i < 10; i++) {
+
+        Job job;
         job.id = "FD-TEST-" + std::to_string(i);
-        job.sourcePath = "/app/tests/valid.cpp";
-        job.workspacePath = "/app/workspaces";
+        job.sourcePath = (testsDir / "valid.cpp").string();
+        job.workspacePath = workspace(
+            "fd_test_" + std::to_string(i)
+        );
 
         CompilationResult result = compile(job, config);
 
         if (result.status != CompilationStatus::SUCCESS) {
+            allCompilationsSucceeded = false;
             break;
         }
     }
 
     int descriptorsAfter = countOpenDescriptors();
 
-    bool test19Passed =
+    bool descriptorsStable =
         descriptorsBefore == descriptorsAfter;
+
+    bool test19Passed =
+        allCompilationsSucceeded && descriptorsStable;
 
     std::cout << "Descriptors before: "
               << descriptorsBefore << "\n";
@@ -534,18 +558,22 @@ int main() {
     std::cout << "Descriptors after: "
               << descriptorsAfter << "\n";
 
-    std::cout << "Status: "
-              << (test19Passed ? "PASSED" : "FAILED")
+    std::cout << "All compilations successful: "
+              << (allCompilationsSucceeded ? "YES" : "NO")
               << "\n";
-                  // TEST 20: Docker Compatibility
+
+    report(19, test19Passed);
+
+    // TEST 20: Docker Compatibility
+
     std::cout << "\nTEST 20: Docker Compatibility\n";
 
-    fs::create_directories("/app/workspaces/docker");
+    std::string dockerWorkspace = workspace("docker");
 
     Job job20;
     job20.id = "TEST-020";
-    job20.sourcePath = "/app/tests/valid.cpp";
-    job20.workspacePath = "/app/workspaces/docker";
+    job20.sourcePath = (testsDir / "valid.cpp").string();
+    job20.workspacePath = dockerWorkspace;
 
     CompilationResult result20 = compile(job20, config);
 
@@ -553,18 +581,21 @@ int main() {
 
     if (result20.status == CompilationStatus::SUCCESS) {
 
-        int executionStatus = std::system(
-            "/app/workspaces/docker/judgebox_submission "
-            "> /app/workspaces/docker/output.txt"
-        );
+        fs::path outputFile =
+            fs::path(dockerWorkspace) / "output.txt";
 
-        if (executionStatus != -1 &&
+        std::string command =
+            "\"" + result20.executablePath +
+            "\" > \"" + outputFile.string() + "\"";
+
+        int executionStatus = std::system(command.c_str());
+
+        if (
+            executionStatus != -1 &&
             WIFEXITED(executionStatus) &&
-            WEXITSTATUS(executionStatus) == 0) {
-
-            std::ifstream output(
-                "/app/workspaces/docker/output.txt"
-            );
+            WEXITSTATUS(executionStatus) == 0
+        ) {
+            std::ifstream output(outputFile);
 
             std::string outputText;
             std::getline(output, outputText);
@@ -573,8 +604,17 @@ int main() {
         }
     }
 
-    std::cout << "Status: "
-              << (dockerPassed ? "PASSED" : "FAILED")
-              << "\n";         
-    return 0;
+    report(20, dockerPassed);
+
+    // Final summary
+
+    std::cout << "\n================================\n";
+    std::cout << "Compiler tests completed.\n";
+    std::cout << "Total tests: 20\n";
+    std::cout << "Failed tests: " << failures << "\n";
+    std::cout << "Passed tests: " << 20 - failures << "\n";
+    std::cout << "================================\n";
+
+    return failures == 0 ? 0 : 1;
 }
+
