@@ -16,6 +16,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+extern char **environ;
+
 namespace fs = std::filesystem;
 
 namespace judgebox {
@@ -28,7 +30,6 @@ CompilationResult compile(
 
     const auto startTime = std::chrono::steady_clock::now();
 
-    // Calculate compilation duration
     auto finish = [&]() -> CompilationResult {
         result.durationMs =
             std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -38,14 +39,13 @@ CompilationResult compile(
         return result;
     };
 
-    // Handle internal errors
     auto fail = [&](const std::string& message) -> CompilationResult {
         result.status = CompilationStatus::INTERNAL_ERROR;
         result.errorMessage = message;
         return finish();
     };
 
-    // Validate configuration
+    // Validate configuration.
     if (config.compilerPath.empty()) {
         return fail("Compiler path is empty.");
     }
@@ -54,7 +54,7 @@ CompilationResult compile(
         return fail("Compilation timeout must be greater than zero.");
     }
 
-    // Resolve filesystem paths before changing directories
+    // Resolve paths.
     std::error_code ec;
 
     fs::path source = fs::absolute(job.sourcePath, ec);
@@ -69,29 +69,41 @@ CompilationResult compile(
         return fail("Unable to resolve workspace path.");
     }
 
-    // Verify source file
+    fs::path compiler = fs::absolute(config.compilerPath, ec);
+
+    if (ec) {
+        return fail("Unable to resolve compiler path.");
+    }
+
+    // Verify source.
     if (!fs::is_regular_file(source, ec) || ec) {
         return fail("Source file does not exist.");
     }
 
-    // Verify workspace
+    // Verify workspace.
     ec.clear();
 
     if (!fs::is_directory(workspace, ec) || ec) {
         return fail("Workspace directory does not exist.");
     }
 
-    // Validate programming language
+    // Validate language.
     if (job.language != "cpp") {
         return fail("Unsupported programming language.");
     }
 
-    // Define executable location
+    // Define output executable.
     fs::path executable = workspace / "judgebox_submission";
 
     result.executablePath = executable.string();
 
-    // Remove executable from previous compilation
+    // Cleanup helper must be declared after executable.
+    auto cleanupExecutable = [&]() {
+        std::error_code cleanupError;
+        fs::remove(executable, cleanupError);
+    };
+
+    // Remove previous executable.
     ec.clear();
     fs::remove(executable, ec);
 
@@ -99,17 +111,79 @@ CompilationResult compile(
         return fail("Unable to remove previous executable.");
     }
 
-    // Create pipe for compiler diagnostics
+    // Prepare arguments before fork.
+    std::string compilerArg = compiler.string();
+    std::string sourceArg = source.string();
+    std::string outputArg = executable.string();
+
+    char arg0[] = "-std=c++17";
+    char arg1[] = "-O2";
+    char arg2[] = "-pipe";
+    char arg3[] = "-o";
+
+    char* arguments[] = {
+        compilerArg.data(),
+        arg0,
+        arg1,
+        arg2,
+        sourceArg.data(),
+        arg3,
+        outputArg.data(),
+        nullptr
+    };
+
+    // Create diagnostics pipe.
     int pipeFd[2];
 
     if (::pipe(pipeFd) == -1) {
+        int savedErrno = errno;
+
         return fail(
-            std::string("Pipe creation failed: ") +
-            std::strerror(errno)
+            std::string("Diagnostics pipe creation failed: ") +
+            std::strerror(savedErrno)
         );
     }
 
-    // Create compiler process
+    // Create separate compiler-launch error pipe.
+    int errorPipe[2];
+
+    if (::pipe(errorPipe) == -1) {
+        int savedErrno = errno;
+
+        ::close(pipeFd[0]);
+        ::close(pipeFd[1]);
+
+        return fail(
+            std::string("Error pipe creation failed: ") +
+            std::strerror(savedErrno)
+        );
+    }
+
+    // Mark error pipe write end close-on-exec.
+    int errorFlags = ::fcntl(errorPipe[1], F_GETFD);
+
+    if (
+        errorFlags == -1 ||
+        ::fcntl(
+            errorPipe[1],
+            F_SETFD,
+            errorFlags | FD_CLOEXEC
+        ) == -1
+    ) {
+        int savedErrno = errno;
+
+        ::close(pipeFd[0]);
+        ::close(pipeFd[1]);
+        ::close(errorPipe[0]);
+        ::close(errorPipe[1]);
+
+        return fail(
+            std::string("Unable to configure error pipe: ") +
+            std::strerror(savedErrno)
+        );
+    }
+
+    // Create compiler process.
     pid_t pid = ::fork();
 
     if (pid == -1) {
@@ -117,6 +191,8 @@ CompilationResult compile(
 
         ::close(pipeFd[0]);
         ::close(pipeFd[1]);
+        ::close(errorPipe[0]);
+        ::close(errorPipe[1]);
 
         return fail(
             std::string("Fork failed: ") +
@@ -124,74 +200,194 @@ CompilationResult compile(
         );
     }
 
-    // CHILD PROCESS
+    // CHILD PROCESS.
     if (pid == 0) {
 
         ::close(pipeFd[0]);
+        ::close(errorPipe[0]);
 
-        // Create independent process group
+        // Report child setup or execve errors to parent.
+        auto reportError = [&](int errorNumber) {
+            const char* data =
+                reinterpret_cast<const char*>(&errorNumber);
+
+            std::size_t remaining = sizeof(errorNumber);
+
+            while (remaining > 0) {
+                ssize_t written = ::write(
+                    errorPipe[1],
+                    data,
+                    remaining
+                );
+
+                if (written > 0) {
+                    data += written;
+                    remaining -= static_cast<std::size_t>(written);
+                } else if (written == -1 && errno == EINTR) {
+                    continue;
+                } else {
+                    break;
+                }
+            }
+        };
+
+        // Create independent process group.
         if (::setpgid(0, 0) == -1) {
+            int savedErrno = errno;
+            reportError(savedErrno);
             _exit(127);
         }
 
-        // Redirect stdout and stderr
-        if (::dup2(pipeFd[1], STDOUT_FILENO) == -1 ||
-            ::dup2(pipeFd[1], STDERR_FILENO) == -1) {
+        // Redirect stdout and stderr.
+        if (
+            ::dup2(pipeFd[1], STDOUT_FILENO) == -1 ||
+            ::dup2(pipeFd[1], STDERR_FILENO) == -1
+        ) {
+            int savedErrno = errno;
+            reportError(savedErrno);
             _exit(127);
         }
 
         ::close(pipeFd[1]);
 
-        // Enter compilation workspace
+        // Enter workspace.
         if (::chdir(workspace.c_str()) == -1) {
+            int savedErrno = errno;
+            reportError(savedErrno);
             _exit(127);
         }
 
-        // Prepare compiler arguments
-        std::string compiler = config.compilerPath;
-        std::string sourceArg = source.string();
-        std::string outputArg = executable.string();
+        // Execute compiler.
+        ::execve(
+            compilerArg.c_str(),
+            arguments,
+            environ
+        );
 
-        std::vector<char*> arguments = {
-            compiler.data(),
-            const_cast<char*>("-std=c++17"),
-            const_cast<char*>("-O2"),
-            const_cast<char*>("-pipe"),
-            sourceArg.data(),
-            const_cast<char*>("-o"),
-            outputArg.data(),
-            nullptr
-        };
-
-        // Replace child process with compiler
-        ::execv(compiler.c_str(), arguments.data());
+        // Reached only if execve fails.
+        int savedErrno = errno;
+        reportError(savedErrno);
 
         _exit(127);
     }
 
-    // PARENT PROCESS
+    // PARENT PROCESS.
 
     ::close(pipeFd[1]);
+    ::close(errorPipe[1]);
 
-    // Ensure process group exists
-    ::setpgid(pid, pid);
-
-    // Configure non-blocking diagnostic reading
-    int flags = ::fcntl(pipeFd[0], F_GETFL, 0);
-
-    if (flags == -1 ||
-        ::fcntl(pipeFd[0], F_SETFL, flags | O_NONBLOCK) == -1) {
+    // Ensure process group exists.
+    // EACCES can occur if the child has already executed.
+    if (
+        ::setpgid(pid, pid) == -1 &&
+        errno != EACCES &&
+        errno != ESRCH
+    ) {
+        int savedErrno = errno;
 
         ::kill(-pid, SIGKILL);
         ::kill(pid, SIGKILL);
 
-        while (::waitpid(pid, nullptr, 0) == -1 &&
-               errno == EINTR) {
+        while (::waitpid(pid, nullptr, 0) == -1 && errno == EINTR) {
+        }
+
+        ::close(pipeFd[0]);
+        ::close(errorPipe[0]);
+
+        cleanupExecutable();
+
+        return fail(
+            std::string("Unable to establish compiler process group: ") +
+            std::strerror(savedErrno)
+        );
+    }
+
+    // Read error pipe.
+    // Successful execve closes its write end automatically.
+    int childExecError = 0;
+    std::size_t receivedBytes = 0;
+
+    char* errorData =
+        reinterpret_cast<char*>(&childExecError);
+
+    while (receivedBytes < sizeof(childExecError)) {
+
+        ssize_t bytesRead = ::read(
+            errorPipe[0],
+            errorData + receivedBytes,
+            sizeof(childExecError) - receivedBytes
+        );
+
+        if (bytesRead > 0) {
+            receivedBytes += static_cast<std::size_t>(bytesRead);
+        } else if (bytesRead == 0) {
+            break;
+        } else if (errno == EINTR) {
+            continue;
+        } else {
+            int savedErrno = errno;
+
+            ::kill(-pid, SIGKILL);
+            ::kill(pid, SIGKILL);
+
+            while (::waitpid(pid, nullptr, 0) == -1 && errno == EINTR) {
+            }
+
+            ::close(pipeFd[0]);
+            ::close(errorPipe[0]);
+
+            cleanupExecutable();
+
+            return fail(
+                std::string("Unable to read compiler error pipe: ") +
+                std::strerror(savedErrno)
+            );
+        }
+    }
+
+    ::close(errorPipe[0]);
+
+    // A partial error message indicates an internal failure.
+    if (
+        receivedBytes != 0 &&
+        receivedBytes != sizeof(childExecError)
+    ) {
+        ::kill(-pid, SIGKILL);
+        ::kill(pid, SIGKILL);
+
+        while (::waitpid(pid, nullptr, 0) == -1 && errno == EINTR) {
         }
 
         ::close(pipeFd[0]);
 
-        return fail("Unable to configure diagnostic pipe.");
+        cleanupExecutable();
+
+        return fail("Incomplete compiler launch error message.");
+    }
+
+    // Configure non-blocking diagnostics.
+    int flags = ::fcntl(pipeFd[0], F_GETFL, 0);
+
+    if (
+        flags == -1 ||
+        ::fcntl(pipeFd[0], F_SETFL, flags | O_NONBLOCK) == -1
+    ) {
+        int savedErrno = errno;
+
+        ::kill(-pid, SIGKILL);
+        ::kill(pid, SIGKILL);
+
+        while (::waitpid(pid, nullptr, 0) == -1 && errno == EINTR) {
+        }
+
+        ::close(pipeFd[0]);
+
+        cleanupExecutable();
+
+        return fail(
+            std::string("Unable to configure diagnostics pipe: ") +
+            std::strerror(savedErrno)
+        );
     }
 
     bool childFinished = false;
@@ -201,17 +397,19 @@ CompilationResult compile(
 
     int childStatus = 0;
 
-    const auto timeout =
-        std::chrono::milliseconds(config.compileTimeoutMs);
-
-    const auto deadline = startTime + timeout;
+    const auto deadline =
+        startTime + std::chrono::milliseconds(config.compileTimeoutMs);
 
     char buffer[4096];
 
-    // Read compiler diagnostics
+    // Read compiler diagnostics.
+    // Limit each pass so continuous output cannot prevent timeout checks.
     auto captureDiagnostics = [&]() {
 
-        while (true) {
+        std::size_t bytesThisPass = 0;
+        constexpr std::size_t MAX_BYTES_PER_PASS = 64 * 1024;
+
+        while (bytesThisPass < MAX_BYTES_PER_PASS) {
 
             ssize_t bytesRead = ::read(
                 pipeFd[0],
@@ -221,11 +419,14 @@ CompilationResult compile(
 
             if (bytesRead > 0) {
 
+                bytesThisPass += static_cast<std::size_t>(bytesRead);
+
                 std::size_t available = 0;
 
-                if (result.diagnostics.size() <
-                    config.maxCompilerOutputBytes) {
-
+                if (
+                    result.diagnostics.size() <
+                    config.maxCompilerOutputBytes
+                ) {
                     available =
                         config.maxCompilerOutputBytes -
                         result.diagnostics.size();
@@ -258,9 +459,11 @@ CompilationResult compile(
                 break;
             }
 
+            int savedErrno = errno;
+
             result.errorMessage =
                 std::string("Diagnostic read failed: ") +
-                std::strerror(errno);
+                std::strerror(savedErrno);
 
             monitoringError = true;
             pipeFinished = true;
@@ -269,12 +472,12 @@ CompilationResult compile(
         }
     };
 
-    // Monitor compiler until process and output pipe finish
+    // Monitor compiler process.
     while (!childFinished || !pipeFinished) {
 
         captureDiagnostics();
 
-        // Check compiler process status
+        // Check child process.
         if (!childFinished) {
 
             pid_t waited = ::waitpid(
@@ -284,40 +487,51 @@ CompilationResult compile(
             );
 
             if (waited == pid) {
-
                 childFinished = true;
 
             } else if (waited == -1 && errno != EINTR) {
 
+                int savedErrno = errno;
+
                 monitoringError = true;
-                result.errorMessage = "Unable to monitor compiler process.";
+
+                result.errorMessage =
+                    std::string("Unable to monitor compiler process: ") +
+                    std::strerror(savedErrno);
 
                 ::kill(-pid, SIGKILL);
                 ::kill(pid, SIGKILL);
 
-                while (::waitpid(pid, &childStatus, 0) == -1 &&
-                       errno == EINTR) {
+                if (savedErrno != ECHILD) {
+                    while (
+                        ::waitpid(pid, &childStatus, 0) == -1 &&
+                        errno == EINTR
+                    ) {
+                    }
                 }
 
                 childFinished = true;
             }
         }
 
-        // Check compilation timeout
-        if (!timedOut &&
+        // Check timeout.
+        if (
+            !timedOut &&
             std::chrono::steady_clock::now() >= deadline &&
-            (!childFinished || !pipeFinished)) {
-
+            (!childFinished || !pipeFinished)
+        ) {
             timedOut = true;
 
-            // Terminate entire compiler process group
+            // Kill the entire compiler process group.
             ::kill(-pid, SIGKILL);
             ::kill(pid, SIGKILL);
 
             if (!childFinished) {
 
-                while (::waitpid(pid, &childStatus, 0) == -1 &&
-                       errno == EINTR) {
+                while (
+                    ::waitpid(pid, &childStatus, 0) == -1 &&
+                    errno == EINTR
+                ) {
                 }
 
                 childFinished = true;
@@ -328,7 +542,7 @@ CompilationResult compile(
             break;
         }
 
-        // Wait briefly for additional output
+        // Wait for more diagnostic output.
         struct pollfd descriptor;
 
         descriptor.fd = pipeFd[0];
@@ -343,66 +557,91 @@ CompilationResult compile(
 
         if (pollResult == -1 && errno != EINTR) {
 
+            int savedErrno = errno;
+
             monitoringError = true;
-            result.errorMessage = "Compiler monitoring failed.";
+
+            result.errorMessage =
+                std::string("Compiler monitoring failed: ") +
+                std::strerror(savedErrno);
 
             ::kill(-pid, SIGKILL);
             ::kill(pid, SIGKILL);
 
             if (!childFinished) {
 
-                while (::waitpid(pid, &childStatus, 0) == -1 &&
-                       errno == EINTR) {
+                while (
+                    ::waitpid(pid, &childStatus, 0) == -1 &&
+                    errno == EINTR
+                ) {
                 }
 
                 childFinished = true;
             }
 
-            // Attempt to collect remaining diagnostics
-            captureDiagnostics();
+            // Stop monitoring the broken pipe.
+            pipeFinished = true;
         }
     }
 
     ::close(pipeFd[0]);
 
-    // Handle monitoring failure
+    // Handle monitoring failure.
     if (monitoringError) {
+        cleanupExecutable();
+
         result.status = CompilationStatus::INTERNAL_ERROR;
         return finish();
     }
 
-    // Handle compilation timeout
+    // Handle timeout.
     if (timedOut) {
+        cleanupExecutable();
+
         result.status = CompilationStatus::TIMEOUT;
         result.errorMessage = "Compilation timed out.";
 
         return finish();
     }
 
-    // Interpret compiler exit status
+    // Handle compiler launch failure.
+    // The monitoring loop above has already reaped the child.
+    if (receivedBytes == sizeof(childExecError)) {
+
+        cleanupExecutable();
+
+        result.status = CompilationStatus::INTERNAL_ERROR;
+
+        result.errorMessage =
+            std::string("Compiler invocation failed: ") +
+            std::strerror(childExecError);
+
+        return finish();
+    }
+
+    // Interpret compiler exit status.
     if (WIFEXITED(childStatus)) {
 
         int exitCode = WEXITSTATUS(childStatus);
 
         result.exitCode = exitCode;
 
-        if (exitCode == 127) {
-            result.status = CompilationStatus::INTERNAL_ERROR;
-            result.errorMessage =
-                "Unable to execute the configured compiler.";
-
-            return finish();
-        }
-
+        // Compilation error.
         if (exitCode != 0) {
+
+            cleanupExecutable();
+
             result.status = CompilationStatus::COMPILE_ERROR;
+
             return finish();
         }
 
-        // Verify generated executable
+        // Verify executable.
         ec.clear();
 
         if (!fs::is_regular_file(executable, ec) || ec) {
+
+            cleanupExecutable();
 
             result.status = CompilationStatus::INTERNAL_ERROR;
             result.errorMessage =
@@ -411,7 +650,10 @@ CompilationResult compile(
             return finish();
         }
 
+        // Verify executable permission.
         if (::access(executable.c_str(), X_OK) != 0) {
+
+            cleanupExecutable();
 
             result.status = CompilationStatus::INTERNAL_ERROR;
             result.errorMessage =
@@ -424,17 +666,19 @@ CompilationResult compile(
 
     } else if (WIFSIGNALED(childStatus)) {
 
+        cleanupExecutable();
+
         result.terminationSignal = WTERMSIG(childStatus);
 
         result.status = CompilationStatus::INTERNAL_ERROR;
-
         result.errorMessage =
             "Compiler terminated unexpectedly.";
 
     } else {
 
-        result.status = CompilationStatus::INTERNAL_ERROR;
+        cleanupExecutable();
 
+        result.status = CompilationStatus::INTERNAL_ERROR;
         result.errorMessage =
             "Unknown compiler termination status.";
     }

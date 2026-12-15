@@ -14,12 +14,15 @@ using namespace judgebox;
 
 int main() {
 
-    fs::create_directories("/app/tests");
-    fs::create_directories("/app/workspaces");
+    const fs::path projectRoot = fs::current_path();
+    const fs::path testsDir = projectRoot / "tests";
+    const fs::path workspacesDir = projectRoot / "workspaces";
 
+    fs::create_directories(testsDir);
+    fs::create_directories(workspacesDir);
     // Create a valid C++ submission
     {
-        std::ofstream file("/app/tests/valid.cpp");
+       std::ofstream file(testsDir / "valid.cpp");
         file << "#include <iostream>\n"
              << "int main() {\n"
              << "    std::cout << \"Hello JudgeBox!\";\n"
