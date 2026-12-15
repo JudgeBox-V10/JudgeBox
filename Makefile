@@ -62,6 +62,7 @@ test: $(COMPILER_TEST) $(PROCESS_STATUS_TEST)
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET)
 
+
 rebuild:
 	$(MAKE) clean
 	$(MAKE) all
@@ -69,3 +70,9 @@ rebuild:
 -include $(DEPS)
 
 
+
+rebuild:
+	$(MAKE) clean
+	$(MAKE) all
+
+-include $(DEPS)
