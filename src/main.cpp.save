@@ -1,0 +1,758 @@
+x
+
+#include <iostream>
+#include <string>
+#include <vector>
+#include <queue>
+#include <map>
+#include <sstream>
+#include <fstream>
+#include <cstring>
+#include <cstdlib>
+#include <cstdio>
+#include <cerrno>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <sys/poll.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <signal.h>
+
+using namespace std;
+
+// ==========================================
+// JUDGEBOX - US-10 AND TECH-24
+// Worker Process Pool and Command Line Interface
+// ==========================================
+
+struct Job {
+    string id;
+    string source;
+    string input;
+    string expected;
+};
+
+struct JobResult {
+    string id;
+    string verdict;
+    string output;
+    string message;
+    int workerId = -1;
+};
+
+struct Worker {
+    pid_t pid = -1;
+    int jobPipe[2] = {-1, -1};
+    int resultPipe[2] = {-1, -1};
+    bool busy = false;
+    string currentJob;
+};
+
+struct JobMessage {
+    char id[64];
+    char source[512];
+    char input[2048];
+    char expected[2048];
+    int shutdown;
+};
+
+struct ResultMessage {
+    char id[64];
+    char verdict[32];
+    char output[4096];
+    char message[512];
+};
+
+// ==========================================
+// HELPER FUNCTIONS
+// ==========================================
+
+bool writeAll(int fd, const void* data, size_t size) {
+    const char* ptr = static_cast<const char*>(data);
+
+    while (size > 0) {
+        ssize_t n = write(fd, ptr, size);
+
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+
+        if (n == 0) return false;
+
+        ptr += n;
+        size -= static_cast<size_t>(n);
+    }
+
+    return true;
+}
+
+bool readAll(int fd, void* data, size_t size) {
+    char* ptr = static_cast<char*>(data);
+
+    while (size > 0) {
+        ssize_t n = read(fd, ptr, size);
+
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+
+        if (n == 0) return false;
+
+        ptr += n;
+        size -= static_cast<size_t>(n);
+    }
+
+    return true;
+}
+
+bool copyString(char* destination, size_t capacity,
+                const string& source) {
+    if (source.size() >= capacity) return false;
+
+    memcpy(destination, source.c_str(), source.size() + 1);
+    return true;
+}
+
+// ==========================================
+// WORKER PROCESS
+// ==========================================
+
+void workerLoop(int workerId, int readFd, int writeFd) {
+
+    (void)workerId;
+
+    while (true) {
+
+        JobMessage job{};
+
+        if (!readAll(readFd, &job, sizeof(job))) {
+            break;
+        }
+
+        if (job.shutdown) {
+            break;
+        }
+
+        ResultMessage result{};
+
+        copyString(result.id, sizeof(result.id), job.id);
+
+        // Create a unique temporary workspace.
+        char directory[] = "/tmp/judgebox_worker_XXXXXX";
+
+        if (!mkdtemp(directory)) {
+            strcpy(result.verdict, "IE");
+            strcpy(result.message, "Workspace creation failed.");
+            writeAll(writeFd, &result, sizeof(result));
+            continue;
+        }
+
+        string executable = string(directory) + "/program";
+        string stdoutFile = string(directory) + "/output.txt";
+        string stderrFile = string(directory) + "/error.txt";
+        string inputFile = string(directory) + "/input.txt";
+
+        // Save test input.
+        ofstream input(inputFile);
+
+        if (!input) {
+            strcpy(result.verdict, "IE");
+            strcpy(result.message, "Cannot create input file.");
+            writeAll(writeFd, &result, sizeof(result));
+            rmdir(directory);
+            continue;
+        }
+
+        input << job.input;
+        input.close();
+
+        // ----------------------------------
+        // COMPILATION
+        // ----------------------------------
+
+        pid_t compiler = fork();
+
+        if (compiler == 0) {
+
+            int errorFd = open(
+                stderrFile.c_str(),
+                O_WRONLY | O_CREAT | O_TRUNC,
+                0600
+            );
+
+            if (errorFd >= 0) {
+                dup2(errorFd, STDERR_FILENO);
+                close(errorFd);
+            }
+
+            execlp(
+                "g++",
+                "g++",
+                "-std=c++17",
+                job.source,
+                "-o",
+                executable.c_str(),
+                static_cast<char*>(nullptr)
+            );
+
+            _exit(127);
+        }
+
+        int compileStatus = 0;
+
+        if (compiler < 0 ||
+            waitpid(compiler, &compileStatus, 0) < 0) {
+
+            strcpy(result.verdict, "IE");
+            strcpy(result.message, "Compiler process failed.");
+
+        } else if (!WIFEXITED(compileStatus) ||
+                   WEXITSTATUS(compileStatus) != 0) {
+
+            strcpy(result.verdict, "CE");
+            strcpy(result.message, "Compilation failed.");
+
+        } else {
+
+            // ----------------------------------
+            // PROGRAM EXECUTION
+            // ----------------------------------
+
+            pid_t execution = fork();
+
+            if (execution == 0) {
+
+                int in = open(inputFile.c_str(), O_RDONLY);
+                int out = open(
+                    stdoutFile.c_str(),
+                    O_WRONLY | O_CREAT | O_TRUNC,
+                    0600
+                );
+
+                int err = open(
+                    stderrFile.c_str(),
+                    O_WRONLY | O_CREAT | O_APPEND,
+                    0600
+                );
+
+                if (in < 0 || out < 0 || err < 0) {
+                    _exit(126);
+                }
+
+                dup2(in, STDIN_FILENO);
+                dup2(out, STDOUT_FILENO);
+                dup2(err, STDERR_FILENO);
+
+                close(in);
+                close(out);
+                close(err);
+
+                execl(
+                    executable.c_str(),
+                    executable.c_str(),
+                    static_cast<char*>(nullptr)
+                );
+
+                _exit(127);
+            }
+
+            int executionStatus = 0;
+
+            if (execution < 0 ||
+                waitpid(execution, &executionStatus, 0) < 0) {
+
+                strcpy(result.verdict, "IE");
+                strcpy(result.message, "Execution process failed.");
+
+            } else if (!WIFEXITED(executionStatus) ||
+                       WEXITSTATUS(executionStatus) != 0) {
+
+                strcpy(result.verdict, "RE");
+                strcpy(result.message, "Runtime error.");
+
+            } else {
+
+                ifstream output(stdoutFile);
+                string actual(
+                    (istreambuf_iterator<char>(output)),
+                    istreambuf_iterator<char>()
+                );
+
+                copyString(
+                    result.output,
+                    sizeof(result.output),
+                    actual
+                );
+
+                if (actual == string(job.expected)) {
+                    strcpy(result.verdict, "AC");
+                    strcpy(result.message, "Accepted.");
+                } else {
+                    strcpy(result.verdict, "WA");
+                    strcpy(result.message, "Wrong answer.");
+                }
+            }
+        }
+
+        // ----------------------------------
+        // CLEANUP
+        // ----------------------------------
+
+        unlink(inputFile.c_str());
+        unlink(stdoutFile.c_str());
+        unlink(stderrFile.c_str());
+        unlink(executable.c_str());
+        rmdir(directory);
+
+        // Send result to daemon.
+        if (!writeAll(writeFd, &result, sizeof(result))) {
+            break;
+        }
+    }
+
+    close(readFd);
+    close(writeFd);
+
+    _exit(0);
+}
+
+// ==========================================
+// WORKER POOL
+// ==========================================
+
+class WorkerPool {
+
+private:
+
+    vector<Worker> workers;
+
+public:
+
+    bool start(int count) {
+
+        if (count < 1 || count > 16) {
+            cerr << "Invalid worker count.\n";
+            return false;
+        }
+
+        for (int i = 0; i < count; i++) {
+
+            Worker worker;
+
+            if (pipe(worker.jobPipe) < 0 ||
+                pipe(worker.resultPipe) < 0) {
+
+                cerr << "Pipe creation failed.\n";
+                return false;
+            }
+
+            pid_t pid = fork();
+
+            if (pid < 0) {
+                cerr << "Worker creation failed.\n";
+                return false;
+            }
+
+            if (pid == 0) {
+
+                close(worker.jobPipe[1]);
+                close(worker.resultPipe[0]);
+
+                // Close descriptors belonging to previous workers.
+                for (const auto& previous : workers) {
+                    close(previous.jobPipe[0]);
+                    close(previous.jobPipe[1]);
+                    close(previous.resultPipe[0]);
+                    close(previous.resultPipe[1]);
+                }
+
+                workerLoop(
+                    i + 1,
+                    worker.jobPipe[0],
+                    worker.resultPipe[1]
+                );
+            }
+
+            worker.pid = pid;
+
+            close(worker.jobPipe[0]);
+            close(worker.resultPipe[1]);
+
+            workers.push_back(worker);
+        }
+
+        cout << workers.size()
+             << " worker processes started.\n";
+
+        return true;
+    }
+
+    bool dispatch(const Job& job) {
+
+        for (auto& worker : workers) {
+
+            if (worker.busy) continue;
+
+            JobMessage message{};
+
+            if (!copyString(message.id, sizeof(message.id), job.id) ||
+                !copyString(message.source, sizeof(message.source), job.source) ||
+                !copyString(message.input, sizeof(message.input), job.input) ||
+                !copyString(message.expected, sizeof(message.expected), job.expected)) {
+
+                cerr << "Submission data exceeds IPC limits.\n";
+                return false;
+            }
+
+            message.shutdown = 0;
+
+            if (!writeAll(
+                    worker.jobPipe[1],
+                    &message,
+                    sizeof(message))) {
+
+                cerr << "Worker communication failed.\n";
+                return false;
+            }
+
+            worker.busy = true;
+            worker.currentJob = job.id;
+
+            cout << "Job " << job.id
+                 << " assigned to worker "
+                 << worker.pid << ".\n";
+
+            return true;
+        }
+
+        return false;
+    }
+
+    void collectResults() {
+
+        for (size_t i = 0; i < workers.size(); i++) {
+
+            auto& worker = workers[i];
+
+            if (!worker.busy) continue;
+
+            pollfd descriptor{};
+            descriptor.fd = worker.resultPipe[0];
+            descriptor.events = POLLIN;
+
+            int ready = poll(&descriptor, 1, 0);
+
+            if (ready <= 0) continue;
+
+            ResultMessage result{};
+
+            if (!readAll(
+                    worker.resultPipe[0],
+                    &result,
+                    sizeof(result))) {
+
+                cerr << "Worker result communication failed.\n";
+                worker.busy = false;
+                continue;
+            }
+
+            cout << "\n========== RESULT ==========\n";
+            cout << "Submission: " << result.id << "\n";
+            cout << "Worker PID: " << worker.pid << "\n";
+            cout << "Verdict: " << result.verdict << "\n";
+            cout << "Message: " << result.message << "\n";
+            cout << "Output: " << result.output << "\n";
+            cout << "============================\n";
+
+            worker.busy = false;
+            worker.currentJob.clear();
+        }
+    }
+
+    void showWorkers() {
+
+        cout << "\nWORKER STATUS\n";
+
+        for (size_t i = 0; i < workers.size(); i++) {
+
+            cout << "Worker " << i + 1
+                 << " | PID: " << workers[i].pid
+                 << " | Status: "
+                 << (workers[i].busy ? "BUSY" : "IDLE")
+                 << "\n";
+        }
+    }
+
+    bool hasIdleWorker() const {
+
+        for (const auto& worker : workers) {
+            if (!worker.busy) return true;
+        }
+
+        return false;
+    }
+
+    void shutdown() {
+
+        cout << "\nShutting down worker pool...\n";
+
+        for (auto& worker : workers) {
+
+            JobMessage message{};
+            message.shutdown = 1;
+
+            if (worker.busy) {
+                cerr << "Warning: worker has an active job.\n";
+                continue;
+            }
+
+            writeAll(
+                worker.jobPipe[1],
+                &message,
+                sizeof(message)
+            );
+        }
+
+        for (auto& worker : workers) {
+
+            close(worker.jobPipe[1]);
+            close(worker.resultPipe[0]);
+
+            if (worker.pid > 0) {
+
+                int status = 0;
+
+                if (waitpid(worker.pid, &status, WNOHANG) == 0) {
+                    kill(worker.pid, SIGTERM);
+                    waitpid(worker.pid, &status, 0);
+                }
+            }
+        }
+
+        workers.clear();
+
+        cout << "Worker pool stopped.\n";
+    }
+
+    ~WorkerPool() {
+        if (!workers.empty()) {
+            shutdown();
+        }
+    }
+};
+
+// ==========================================
+// FIFO JOB QUEUE
+// ==========================================
+
+class SubmissionQueue {
+
+private:
+
+    queue<Job> jobs;
+    size_t capacity;
+
+public:
+
+    explicit SubmissionQueue(size_t maxCapacity)
+        : capacity(maxCapacity) {}
+
+    bool enqueue(const Job& job) {
+
+        if (jobs.size() >= capacity) {
+            cout << "Queue is full. Submission rejected.\n";
+            return false;
+        }
+
+        jobs.push(job);
+
+        cout << "Submission "
+             << job.id << " added to queue.\n";
+
+        return true;
+    }
+
+    bool empty() const {
+        return jobs.empty();
+    }
+
+    Job dequeue() {
+
+        Job job = jobs.front();
+        jobs.pop();
+
+        return job;
+    }
+
+    size_t size() const {
+        return jobs.size();
+    }
+
+    void show() const {
+
+        cout << "\nPending jobs: " << jobs.size() << "\n";
+    }
+};
+
+// ==========================================
+// COMMAND LINE INTERFACE - TECH-24
+// ==========================================
+
+class JudgeBoxCLI {
+
+private:
+
+    WorkerPool pool;
+    SubmissionQueue queue;
+    int nextId = 1001;
+
+public:
+
+    JudgeBoxCLI()
+        : queue(100) {}
+
+    bool initialize(int workerCount) {
+        return pool.start(workerCount);
+    }
+
+    void printHelp() {
+
+        cout << "\nJUDGEBOX COMMANDS\n";
+        cout << "help      - Show commands\n";
+        cout << "submit    - Submit a C++ source file\n";
+        cout << "queue     - Show pending submissions\n";
+        cout << "workers   - Show worker status\n";
+        cout << "exit      - Shutdown JudgeBox\n\n";
+    }
+
+    void submit() {
+
+        Job job;
+
+        job.id = to_string(nextId++);
+
+        cout << "C++ source file path: ";
+        getline(cin, job.source);
+
+        ifstream source(job.source);
+
+        if (!source) {
+            cout << "Error: Source file does not exist.\n";
+            return;
+        }
+
+        cout << "Test input: ";
+        getline(cin, job.input);
+
+        cout << "Expected output: ";
+        getline(cin, job.expected);
+
+        if (job.source.empty()) {
+            cout << "Invalid submission.\n";
+            return;
+        }
+
+        if (!queue.enqueue(job)) {
+            return;
+        }
+
+        cout << "Submission ID: " << job.id << "\n";
+    }
+
+    void processQueue() {
+
+        pool.collectResults();
+
+        while (!queue.empty() && pool.hasIdleWorker()) {
+
+            Job job = queue.dequeue();
+
+            if (!pool.dispatch(job)) {
+                cerr << "Could not dispatch job "
+                     << job.id << "\n";
+                break;
+            }
+        }
+
+        pool.collectResults();
+    }
+
+    void run() {
+
+        printHelp();
+
+        string command;
+
+        while (true) {
+
+            processQueue();
+
+            cout << "\njudgebox> ";
+
+            if (!getline(cin, command)) {
+                break;
+            }
+
+            if (command == "help") {
+                printHelp();
+            }
+
+            else if (command == "submit") {
+                submit();
+            }
+
+            else if (command == "queue") {
+                queue.show();
+            }
+
+            else if (command == "workers") {
+                pool.showWorkers();
+            }
+
+            else if (command == "exit") {
+                break;
+            }
+
+            else if (command.empty()) {
+                continue;
+            }
+
+            else {
+                cout << "Unknown command. Type help.\n";
+            }
+        }
+
+        pool.shutdown();
+    }
+};
+
+// ==========================================
+// MAIN
+// ==========================================
+
+int main(int argc, char* argv[]) {
+
+    int workerCount = 3;
+
+    if (argc > 1) {
+        workerCount = atoi(argv[1]);
+    }
+
+    cout << "================================\n";
+    cout << "       JUDGEBOX OS CORE\n";
+    cout << "================================\n";
+
+    JudgeBoxCLI application;
+
+    if (!application.initialize(workerCount)) {
+        cerr << "JudgeBox initialization failed.\n";
+        return 1;
+    }
+
+    application.run();
+
+    return 0;
+}
