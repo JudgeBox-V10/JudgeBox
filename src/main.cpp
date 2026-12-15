@@ -5,6 +5,7 @@
 #include <fstream>
 #include <cstring>
 #include <cstdlib>
+#include <chrono>
 #include <cerrno>
 #include <unistd.h>
 #include <sys/types.h>
@@ -118,6 +119,38 @@ bool copyString(char* destination, size_t capacity,
     memcpy(destination, source.c_str(), source.size() + 1);
     return true;
 }
+string readBoundedFile(
+    const string& path,
+    size_t maxBytes,
+    bool& truncated
+) {
+    ifstream file(path, ios::binary);
+
+    truncated = false;
+
+    if (!file.is_open()) {
+        return "";
+    }
+
+    string data(maxBytes, '\0');
+
+    file.read(
+        data.data(),
+        static_cast<streamsize>(maxBytes)
+    );
+
+    size_t bytesRead =
+        static_cast<size_t>(file.gcount());
+
+    data.resize(bytesRead);
+
+    // Check whether more data exists.
+    if (file.peek() != EOF) {
+        truncated = true;
+    }
+
+    return data;
+}
 
 void trim(string& value) {
     const size_t first = value.find_first_not_of(" \t\r\n");
@@ -131,11 +164,17 @@ void trim(string& value) {
     value = value.substr(first, last - first + 1);
 }
 
-bool waitForProcess(pid_t pid, int& status, int timeoutSeconds) {
-    int elapsedMilliseconds = 0;
-    const int timeoutMilliseconds = timeoutSeconds * 1000;
+bool waitForProcess(
+    pid_t pid,
+    int& status,
+    int timeoutSeconds
+) {
+    const auto deadline =
+        chrono::steady_clock::now() +
+        chrono::seconds(timeoutSeconds);
 
-    while (elapsedMilliseconds < timeoutMilliseconds) {
+    while (chrono::steady_clock::now() < deadline) {
+
         pid_t result = waitpid(pid, &status, WNOHANG);
 
         if (result == pid) {
@@ -150,16 +189,26 @@ bool waitForProcess(pid_t pid, int& status, int timeoutSeconds) {
         }
 
         usleep(10000);
-        elapsedMilliseconds += 10;
     }
 
-    kill(pid, SIGKILL);
+    // Terminate the complete process group.
+    kill(-pid, SIGTERM);
 
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+    usleep(200000);
+
+    // Force termination if anything remains.
+    kill(-pid, SIGKILL);
+
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            break;
+        }
     }
 
     return false;
 }
+
+    
 
 void closeIfOpen(int& fd) {
     if (fd >= 0) {
@@ -229,12 +278,16 @@ void workerLoop(int workerId, int readFd, int writeFd) {
 
         pid_t compiler = fork();
 
-        if (compiler == 0) {
-            int errorFd = open(
-                stderrFile.c_str(),
-                O_WRONLY | O_CREAT | O_TRUNC,
-                0600
-            );
+if (compiler == 0) {
+
+    // ADD THIS LINE
+    setpgid(0, 0);
+
+    int errorFd = open(
+        stderrFile.c_str(),
+        O_WRONLY | O_CREAT | O_TRUNC,
+        0600
+    );
 
             if (errorFd >= 0) {
                 dup2(errorFd, STDERR_FILENO);
@@ -258,6 +311,9 @@ void workerLoop(int workerId, int readFd, int writeFd) {
         }
 
         int compileStatus = 0;
+        if (compiler > 0) {
+        setpgid(compiler, compiler);
+       }
 
         if (compiler < 0) {
             strcpy(result.verdict, "IE");
@@ -266,16 +322,54 @@ void workerLoop(int workerId, int readFd, int writeFd) {
             strcpy(result.verdict, "CE");
             strcpy(result.message, "Compilation timed out.");
         } else if (!WIFEXITED(compileStatus) ||
-                   WEXITSTATUS(compileStatus) != 0) {
-            strcpy(result.verdict, "CE");
-            strcpy(result.message, "Compilation failed.");
-        } else {
+         WEXITSTATUS(compileStatus) != 0) {
+
+    strcpy(result.verdict, "CE");
+
+    bool truncated = false;
+
+    // Read compiler errors from error.txt.
+    string diagnostics = readBoundedFile(
+        stderrFile,
+        400,
+        truncated
+    );
+
+    string message = "Compilation failed.";
+
+    if (!diagnostics.empty()) {
+        message += "\nCompiler errors:\n";
+        message += diagnostics;
+    } else {
+        message += "\nNo compiler diagnostics available.";
+    }
+
+    if (truncated) {
+        message += "\n[Diagnostics truncated]";
+    }
+
+    // Keep message within ResultMessage capacity.
+    if (message.size() >= sizeof(result.message)) {
+        message.resize(sizeof(result.message) - 1);
+    }
+
+    copyString(
+        result.message,
+        sizeof(result.message),
+        message
+    );
+}
+        else {
             // ---------------- EXECUTION ----------------
 
-            pid_t execution = fork();
+           pid_t execution = fork();
 
-            if (execution == 0) {
-                int inputFd = open(inputFile.c_str(), O_RDONLY);
+          if (execution == 0) {
+
+    
+              setpgid(0, 0);
+
+                 int inputFd = open(inputFile.c_str(), O_RDONLY);
                 int outputFd = open(
                     stdoutFile.c_str(),
                     O_WRONLY | O_CREAT | O_TRUNC,
@@ -313,7 +407,9 @@ void workerLoop(int workerId, int readFd, int writeFd) {
             }
 
             int executionStatus = 0;
-
+            if (execution > 0) {
+             setpgid(execution, execution);
+            }
             if (execution < 0) {
                 strcpy(result.verdict, "IE");
                 strcpy(result.message, "Could not start execution process.");
