@@ -20,9 +20,8 @@ using namespace judgebox;
 int main() {
 
     const fs::path projectRoot = fs::current_path();
-    const fs::path testsDir = projectRoot / "tests";
-    const fs::path workspacesDir = projectRoot / "workspaces";
-
+    const fs::path testsDir = projectRoot / "build/compiler-tests/tests";
+    const fs::path workspacesDir = projectRoot / "build/compiler-tests/workspaces";
     fs::create_directories(testsDir);
     fs::create_directories(workspacesDir);
 

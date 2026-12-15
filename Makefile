@@ -45,7 +45,7 @@ run: $(TARGET)
 	./$(TARGET)
 
 # Build US-05 compiler tests
-$(COMPILER_TEST): $(COMPILER_TEST_SRC)
+$(COMPILER_TEST): $(COMPILER_TEST_SRC) include/compiler.hpp include/types.hpp
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(COMPILER_TEST_SRC) $(LDLIBS) -o $@
 
@@ -70,9 +70,40 @@ rebuild:
 -include $(DEPS)
 
 
+# Run both test suites
+.PHONY: test-compiler test-process-status
 
-rebuild:
-	$(MAKE) clean
-	$(MAKE) all
+test: test-compiler test-process-status
 
--include $(DEPS)
+test-compiler: $(COMPILER_TEST)
+	timeout 180s ./$(COMPILER_TEST)
+
+test-process-status: $(PROCESS_STATUS_TEST)
+	./$(PROCESS_STATUS_TEST)
+
+# TECH-03 watchdog and timeout tests
+.PHONY: test-watchdog test-timeout test-limits
+
+test: test-watchdog test-timeout test-limits
+
+test-watchdog: $(BUILD_DIR)/test_watchdog
+	timeout 15s ./$(BUILD_DIR)/test_watchdog
+
+$(BUILD_DIR)/test_watchdog: tests/test_watchdog.cpp src/watchdog.cpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ $(LDLIBS) -o $@
+
+test-timeout: $(BUILD_DIR)/test_timeout
+	timeout 15s ./$(BUILD_DIR)/test_timeout
+
+$(BUILD_DIR)/test_timeout: tests/test_timeout.cpp src/watchdog.cpp src/process_control.cpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ $(LDLIBS) -o $@
+
+# TECH-04 resource limits tests
+test-limits: $(BUILD_DIR)/test_limits
+	timeout 15s ./$(BUILD_DIR)/test_limits
+
+$(BUILD_DIR)/test_limits: tests/test_limits.cpp src/limits.cpp src/watchdog.cpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $^ $(LDLIBS) -o $@

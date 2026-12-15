@@ -29,7 +29,8 @@ CompilationResult compile(
     CompilationResult result;
 
     const auto startTime = std::chrono::steady_clock::now();
-
+    const auto deadline =
+    startTime + std::chrono::milliseconds(config.compileTimeoutMs);
     auto finish = [&]() -> CompilationResult {
         result.durationMs =
             std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -311,7 +312,49 @@ CompilationResult compile(
         reinterpret_cast<char*>(&childExecError);
 
     while (receivedBytes < sizeof(childExecError)) {
+	        if (std::chrono::steady_clock::now() >= deadline) {
+            ::kill(-pid, SIGKILL);
+            ::kill(pid, SIGKILL);
 
+            while (::waitpid(pid, nullptr, 0) == -1 &&
+                   errno == EINTR) {
+            }
+
+            ::close(pipeFd[0]);
+            ::close(errorPipe[0]);
+            cleanupExecutable();
+
+            result.status = CompilationStatus::TIMEOUT;
+            result.errorMessage = "Compiler launch timed out.";
+            return finish();
+        }
+
+        struct pollfd errorDescriptor {};
+        errorDescriptor.fd = errorPipe[0];
+        errorDescriptor.events = POLLIN | POLLHUP;
+
+        int ready = ::poll(&errorDescriptor, 1, 10);
+
+        if (ready == 0 || (ready == -1 && errno == EINTR)) {
+            continue;
+        }
+
+        if (ready == -1 ||
+            (errorDescriptor.revents & (POLLERR | POLLNVAL))) {
+
+            ::kill(-pid, SIGKILL);
+            ::kill(pid, SIGKILL);
+
+            while (::waitpid(pid, nullptr, 0) == -1 &&
+                   errno == EINTR) {
+            }
+
+            ::close(pipeFd[0]);
+            ::close(errorPipe[0]);
+            cleanupExecutable();
+
+            return fail("Compiler error pipe monitoring failed.");
+        }
         ssize_t bytesRead = ::read(
             errorPipe[0],
             errorData + receivedBytes,
@@ -397,8 +440,7 @@ CompilationResult compile(
 
     int childStatus = 0;
 
-    const auto deadline =
-        startTime + std::chrono::milliseconds(config.compileTimeoutMs);
+    
 
     char buffer[4096];
 
@@ -536,6 +578,8 @@ CompilationResult compile(
 
                 childFinished = true;
             }
+	    captureDiagnostics();
+            break;
         }
 
         if (childFinished && pipeFinished) {
