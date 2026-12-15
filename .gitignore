@@ -82,3 +82,8 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Generated binaries and backup files
+/judgebox
+*.save
+/build/

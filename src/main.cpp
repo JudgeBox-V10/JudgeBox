@@ -512,8 +512,15 @@ private:
         }
 
         if (pid == 0) {
-            close(jobPipe[1]);
-            close(resultPipe[0]);
+
+    // Create a separate process group for this worker.
+    if (setpgid(0, 0) == -1) {
+        perror("worker setpgid");
+        _exit(1);
+    }
+
+    close(jobPipe[1]);
+    close(resultPipe[0]);
 
             // Do not let this child retain other workers' pipe ends.
             for (const auto& existing : workers) {
@@ -528,6 +535,22 @@ private:
                 jobPipe[0],
                 resultPipe[1]
             );
+        }
+
+            // Ensure the worker is in its own process group.
+        if (setpgid(pid, pid) == -1 &&
+            errno != EACCES &&
+            errno != ESRCH) {
+            cerr << "Could not set worker process group: "
+                 << strerror(errno) << "\n";
+            kill(pid, SIGKILL);
+            int status = 0;
+            while (waitpid(pid, &status, 0) == -1 && errno == EINTR) {}
+            close(jobPipe[0]);
+            close(jobPipe[1]);
+            close(resultPipe[0]);
+            close(resultPipe[1]);
+            return false;
         }
 
         close(jobPipe[0]);
