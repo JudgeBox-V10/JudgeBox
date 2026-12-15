@@ -4,7 +4,7 @@
 #include <iostream>
 #include <optional>
 #include <string>
-
+using namespace judgebox;
 static void expect_status(
     const std::string& test_name,
     const std::string& actual,
@@ -108,7 +108,35 @@ int main() {
         ComparisonStatus::TruncatedOutput,
         true
     );
+        expect_status(
+        "optional final newline is ignored",
+        "10\n",
+        std::string("10"),
+        ComparisonStatus::Match
+    );
 
+    expect_status(
+        "additional blank line is detected",
+        "10\n\n",
+        std::string("10\n"),
+        ComparisonStatus::Mismatch
+    );
+
+    // Verify original architecture interfaces.
+    if (!compareOutput("10", "10\n") ||
+        compareOutput("10", "20")) {
+        std::cerr << "FAILED: compareOutput compatibility\n";
+        return EXIT_FAILURE;
+    }
+
+    std::cout << "PASSED: compareOutput compatibility\n";
+
+    if (normalizeOutput("10 \t\r\n") != "10") {
+        std::cerr << "FAILED: normalizeOutput compatibility\n";
+        return EXIT_FAILURE;
+    }
+
+    std::cout << "PASSED: normalizeOutput compatibility\n";
     std::cout << "All comparator tests passed.\n";
     return EXIT_SUCCESS;
 }

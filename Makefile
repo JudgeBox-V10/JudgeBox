@@ -58,3 +58,15 @@ test: $(BUILD_DIR)/test_process_status
 $(BUILD_DIR)/test_process_status: tests/test_process_status.cpp src/process_status.cpp include/process_status.hpp
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_process_status.cpp src/process_status.cpp $(LDLIBS) -o $@
+
+# TECH-14 output comparator tests
+.PHONY: test-comparator
+
+test: test-comparator
+
+test-comparator: $(BUILD_DIR)/test_comparator
+	./$(BUILD_DIR)/test_comparator
+
+$(BUILD_DIR)/test_comparator: tests/test_comparator.cpp src/comparator.cpp include/comparator.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_comparator.cpp src/comparator.cpp $(LDLIBS) -o $@

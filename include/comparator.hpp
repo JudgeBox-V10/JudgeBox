@@ -3,6 +3,8 @@
 #include <optional>
 #include <string>
 
+namespace judgebox {
+
 enum class ComparisonStatus {
     Match,
     Mismatch,
@@ -18,10 +20,19 @@ struct ComparisonResult {
     }
 };
 
-// A nullopt expected output means the expected output is missing.
-// An empty string is a valid expected output.
+// Original architecture interfaces
+std::string normalizeOutput(const std::string& output);
+
+bool compareOutput(
+    const std::string& expected,
+    const std::string& actual
+);
+
+// Extended comparison interface
 ComparisonResult compare_output(
     const std::string& actual_output,
     const std::optional<std::string>& expected_output,
     bool actual_output_truncated = false
 );
+
+} // namespace judgebox

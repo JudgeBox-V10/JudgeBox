@@ -1,4 +1,5 @@
 #include "comparator.hpp"
+namespace judgebox {
 
 namespace {
 
@@ -50,7 +51,12 @@ std::string normalize_output(const std::string& input) {
         line_start = newline + 1;
     }
 
-    return result;
+    // Ignore a single optional final newline.  
+    if (!result.empty() && result.back() == '\n') {
+    result.pop_back();
+}
+
+return result;
 }
 
 } // namespace
@@ -75,3 +81,21 @@ ComparisonResult compare_output(
 
     return {ComparisonStatus::Mismatch};
 }
+
+// Compatibility with the original core architecture.
+std::string normalizeOutput(const std::string& output) {
+    return normalize_output(output);
+}
+
+bool compareOutput(
+    const std::string& expected,
+    const std::string& actual
+) {
+    return compare_output(
+        actual,
+        std::optional<std::string>(expected)
+    ).matches();
+}
+
+} // namespace judgebox
+
