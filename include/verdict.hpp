@@ -1,5 +1,4 @@
-#ifndef JUDGEBOX_VERDICT_HPP
-#define JUDGEBOX_VERDICT_HPP
+#pragma once
 
 #include "types.hpp"
 
@@ -12,5 +11,3 @@ namespace judgebox {
     );
 
 }
-
-#endif
