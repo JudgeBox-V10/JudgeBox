@@ -9,3 +9,5 @@
 - [TECH-22 — Configuration and Submission Lifecycle](configuration-and-job-status.md)
 
 - [TECH-24 — Standalone Terminal Interface](cli-usage.md)
+
+- [TECH-23 — Submission Workspace Management](workspace-management.md)
