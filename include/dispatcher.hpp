@@ -54,7 +54,8 @@ private:
 // Production adapter uses TECH-05's worker records and TECH-10's framed IPC.
 // A WOULD_BLOCK response must be retried only on writable-channel readiness.
 DispatchOutcome dispatchNextJob(Dispatcher& dispatcher, JobQueue& queue,
-                                WorkerPool& pool, std::string& error);
+                                WorkerPool& pool, std::string& error,
+                                std::uint64_t maxFrameBytes = JudgeConfig{}.maxIpcMessageBytes);
 
 } // namespace judgebox
 #endif

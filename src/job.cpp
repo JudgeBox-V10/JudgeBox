@@ -25,6 +25,12 @@ std::uint64_t currentTimestampMs() {
         std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
 }
 
+Job makeDefaultJob(const JudgeConfig& config) {
+    Job job;
+    job.limits = config.defaultLimits;
+    return job;
+}
+
 bool validateJob(const Job& job, const JudgeConfig& config,
                  std::string& errorMessage) {
     errorMessage.clear();
@@ -51,6 +57,9 @@ bool validateJob(const Job& job, const JudgeConfig& config,
 
     if (!validateLimits(job.limits, errorMessage))
         return false;
+    if (job.limits.maxStdoutBytes > config.maxIpcMessageBytes ||
+        job.limits.maxStderrBytes > config.maxIpcMessageBytes)
+        return fail("Submission output limit exceeds maxIpcMessageBytes.");
 
     // Check the type before opening, then confirm the opened file is regular.
     // O_NONBLOCK avoids waiting forever if a path changes into a FIFO.

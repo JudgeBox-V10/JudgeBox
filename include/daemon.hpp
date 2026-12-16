@@ -1,11 +1,11 @@
 #ifndef JUDGEBOX_DAEMON_HPP
 #define JUDGEBOX_DAEMON_HPP
 
-#include <unordered_map>
 #include "types.hpp"
 #include "job_queue.hpp"
 #include "worker_pool.hpp"
 #include "dispatcher.hpp"
+#include "job_status.hpp"
 
 namespace judgebox {
 
@@ -20,12 +20,7 @@ namespace judgebox {
         WorkerPool pool;
         Dispatcher dispatcher;
 
-        std::unordered_map<std::string, Job> jobs;
-
-        std::unordered_map<
-            std::string,
-            EvaluationResult
-        > results;
+        JobStatusRegistry statuses;
 
         bool running = false;
 
@@ -36,7 +31,10 @@ namespace judgebox {
                                 std::string& errorMessage);
         bool handleWorkerFailure(int workerId, const std::string& reason,
                                  std::string& errorMessage);
-        void recordDispatchResult(EvaluationResult result);
+        bool recordDispatchResult(EvaluationResult result, std::string& errorMessage);
+        // The event loop must call this only for authenticated channel progress.
+        bool acceptWorkerProgress(int workerId, const std::string& jobId,
+                                  JobStatus status, std::string& errorMessage);
 
         bool initialize(
             std::string& errorMessage

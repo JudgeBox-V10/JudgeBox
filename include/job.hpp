@@ -5,6 +5,9 @@
 
 namespace judgebox {
 
+    // Use this when building a submission with the daemon's default limits.
+    Job makeDefaultJob(const JudgeConfig& config);
+
     bool validateJob(
         const Job& job,
         const JudgeConfig& config,

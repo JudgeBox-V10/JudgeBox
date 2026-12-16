@@ -41,3 +41,12 @@ make test-dispatcher
 
 See [TECH-21 worker dispatch documentation](../docs/worker-dispatch.md)
 for coverage and real IPC integration limitations.
+
+Run TECH-22 configuration and lifecycle tests:
+
+```bash
+make test-config test-job-status
+```
+
+See [TECH-22 documentation](../docs/configuration-and-job-status.md)
+for configuration fields and progress notification semantics.

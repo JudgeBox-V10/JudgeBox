@@ -166,3 +166,22 @@ DISPATCHER_TEST_SRC := tests/test_dispatcher.cpp src/dispatcher.cpp src/job_queu
 $(BUILD_DIR)/test_dispatcher: $(DISPATCHER_TEST_SRC) $(wildcard include/*.hpp)
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DISPATCHER_TEST_SRC) $(LDLIBS) -o $@
+
+# TECH-22 configuration and submission lifecycle tests
+.PHONY: test-config test-job-status
+test: test-config test-job-status
+
+test-config: $(BUILD_DIR)/test_config
+	timeout 15s ./$(BUILD_DIR)/test_config
+
+CONFIG_TEST_SRC := tests/test_config.cpp src/config.cpp src/job.cpp src/limits.cpp src/watchdog.cpp
+$(BUILD_DIR)/test_config: $(CONFIG_TEST_SRC) $(wildcard include/*.hpp) config/judgebox.conf
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(CONFIG_TEST_SRC) $(LDLIBS) -o $@
+
+test-job-status: $(BUILD_DIR)/test_job_status
+	timeout 15s ./$(BUILD_DIR)/test_job_status
+
+$(BUILD_DIR)/test_job_status: tests/test_job_status.cpp src/job_status.cpp include/job_status.hpp include/types.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_job_status.cpp src/job_status.cpp $(LDLIBS) -o $@

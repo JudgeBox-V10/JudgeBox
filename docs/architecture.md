@@ -243,3 +243,11 @@ The daemon-owned persistent dispatcher reserves idle workers, retains partially
 sent IPC frames, confirms FIFO removal after delivery, validates terminal
 results and releases active submission identifiers. See [worker dispatch](worker-dispatch.md)
 for the integration contract and remaining worker-pool/event-loop dependencies.
+
+## TECH-22 configuration and submission status
+
+The shared JudgeConfig and ResourceLimits types retain the default values.
+A validated configuration is passed to the daemon and its queue. A
+daemon-owned status registry records assignments separately from confirmed
+worker progress, validates final results, and exposes lifecycle queries.
+See [configuration and submission lifecycle](configuration-and-job-status.md).

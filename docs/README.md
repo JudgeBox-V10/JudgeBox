@@ -5,3 +5,5 @@
 - [TECH-20 — FIFO Submission Queue and Queue Management](job-queue.md)
 
 - [TECH-21 — Worker Availability and FIFO Job Dispatch](worker-dispatch.md)
+
+- [TECH-22 — Configuration and Submission Lifecycle](configuration-and-job-status.md)
