@@ -1,5 +1,6 @@
 
 #include "compiler.hpp"
+#include "workspace.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -94,7 +95,7 @@ CompilationResult compile(
     }
 
     // Define output executable.
-    fs::path executable = workspace / "judgebox_submission";
+    fs::path executable = workspace / WORKSPACE_EXECUTABLE_NAME;
 
     result.executablePath = executable.string();
 

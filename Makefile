@@ -66,7 +66,7 @@ test: test-compiler test-process-status test-watchdog \
 # US-05 automatic compilation tests
 test-compiler: $(COMPILER_TEST)
 	timeout 180s ./$(COMPILER_TEST)
-$(COMPILER_TEST): $(COMPILER_TEST_SRC) include/compiler.hpp include/types.hpp
+$(COMPILER_TEST): $(COMPILER_TEST_SRC) include/compiler.hpp include/types.hpp include/workspace.hpp include/cleanup.hpp
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(COMPILER_TEST_SRC) $(LDLIBS) -o $@
 
@@ -207,3 +207,15 @@ CLI_TEST_SRC := tests/test_cli.cpp src/cli.cpp src/job.cpp src/job_queue.cpp src
 $(BUILD_DIR)/test_cli: $(CLI_TEST_SRC) $(wildcard include/*.hpp)
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(CLI_TEST_SRC) $(LDLIBS) -o $@
+
+# TECH-23 workspace creation and cleanup tests
+.PHONY: test-workspace
+test: test-workspace
+
+test-workspace: $(BUILD_DIR)/test_workspace
+	timeout 30s ./$(BUILD_DIR)/test_workspace
+
+WORKSPACE_TEST_SRC := tests/test_workspace.cpp src/workspace.cpp src/compiler.cpp src/cleanup.cpp src/job.cpp src/limits.cpp src/watchdog.cpp
+$(BUILD_DIR)/test_workspace: $(WORKSPACE_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(WORKSPACE_TEST_SRC) $(LDLIBS) -o $@

@@ -60,3 +60,12 @@ make test-cli
 These tests use shared job validation, queue and status code with explicitly
 simulated workers. See [CLI usage](../docs/cli-usage.md) for the commands
 and outstanding real-worker verification.
+
+Run TECH-23 workspace lifecycle and compiler/cleanup integration tests:
+
+```bash
+make test-workspace
+```
+
+See [workspace management](../docs/workspace-management.md) for the ownership
+and process completion contract.
