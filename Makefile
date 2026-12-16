@@ -1,31 +1,39 @@
 CXX := g++
 
 CXXFLAGS := -std=c++17 -Wall -Wextra -g -pthread
-
 CPPFLAGS := -Iinclude
-
 DEPFLAGS := -MMD -MP
-
 LDLIBS := -pthread
 
 TARGET := judgebox
-
 BUILD_DIR := build
 
-# Temporary architecture-stage executable
+# Main application
 SRC := src/main.cpp
 
-# All modules for compilation checks
+# All source files for compilation checks
 ALL_SRC := $(wildcard src/*.cpp)
 
 OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SRC))
-
 ALL_OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(ALL_SRC))
-
 DEPS := $(ALL_OBJ:.o=.d)
 
-.PHONY: all run clean check rebuild
+# Test executables
+COMPILER_TEST := $(BUILD_DIR)/compiler_test
+PROCESS_STATUS_TEST := $(BUILD_DIR)/test_process_status
+WATCHDOG_TEST := $(BUILD_DIR)/test_watchdog
+TIMEOUT_TEST := $(BUILD_DIR)/test_timeout
+LIMITS_TEST := $(BUILD_DIR)/test_limits
+COMPARATOR_TEST := $(BUILD_DIR)/test_comparator
 
+COMPILER_TEST_SRC := tests/compiler_test.cpp src/compiler.cpp
+
+.PHONY: all run clean check rebuild test \
+        test-compiler test-process-status \
+        test-watchdog test-timeout test-limits \
+        test-comparator
+
+# Build main application
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
@@ -35,12 +43,66 @@ $(BUILD_DIR)/%.o: src/%.cpp
 	mkdir -p $(dir $@)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
+# Compile all OS core modules
 check: $(ALL_OBJ)
 	@echo "All source files compiled successfully."
 
 run: $(TARGET)
 	./$(TARGET)
 
+# Run all test suites
+test: test-compiler test-process-status test-watchdog \
+      test-timeout test-limits test-comparator test-verdict
+	@echo "All test suites passed successfully."
+
+# US-05 automatic compilation tests
+test-compiler: $(COMPILER_TEST)
+	timeout 180s ./$(COMPILER_TEST)
+$(COMPILER_TEST): $(COMPILER_TEST_SRC) include/compiler.hpp include/types.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(COMPILER_TEST_SRC) $(LDLIBS) -o $@
+
+# TECH-13 process status tests
+test-process-status: $(PROCESS_STATUS_TEST)
+	./$(PROCESS_STATUS_TEST)
+
+$(PROCESS_STATUS_TEST): tests/test_process_status.cpp src/process_status.cpp include/process_status.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_process_status.cpp src/process_status.cpp $(LDLIBS) -o $@
+
+# TECH-03 watchdog tests
+test-watchdog: $(WATCHDOG_TEST)
+	timeout 15s ./$(WATCHDOG_TEST)
+
+$(WATCHDOG_TEST): tests/test_watchdog.cpp src/watchdog.cpp include/watchdog.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_watchdog.cpp src/watchdog.cpp $(LDLIBS) -o $@
+
+# TECH-03 timeout tests
+test-timeout: $(TIMEOUT_TEST)
+	timeout 15s ./$(TIMEOUT_TEST)
+
+$(TIMEOUT_TEST): tests/test_timeout.cpp src/watchdog.cpp src/process_control.cpp include/watchdog.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_timeout.cpp src/watchdog.cpp src/process_control.cpp $(LDLIBS) -o $@
+
+# TECH-04 resource limit tests
+test-limits: $(LIMITS_TEST)
+	timeout 15s ./$(LIMITS_TEST)
+
+$(LIMITS_TEST): tests/test_limits.cpp src/limits.cpp src/watchdog.cpp include/limits.hpp include/watchdog.hpp include/types.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_limits.cpp src/limits.cpp src/watchdog.cpp $(LDLIBS) -o $@
+
+# TECH-14 output comparator tests
+test-comparator: $(COMPARATOR_TEST)
+	./$(COMPARATOR_TEST)
+
+$(COMPARATOR_TEST): tests/test_comparator.cpp src/comparator.cpp include/comparator.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_comparator.cpp src/comparator.cpp $(LDLIBS) -o $@
+
+# Cleanup
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET)
 
@@ -50,11 +112,14 @@ rebuild:
 
 -include $(DEPS)
 
-.PHONY: test
+# TECH-15 verdict generation tests
+.PHONY: test-verdict
 
-test: $(BUILD_DIR)/test_process_status
-	./$(BUILD_DIR)/test_process_status
+test: test-verdict
 
-$(BUILD_DIR)/test_process_status: tests/test_process_status.cpp src/process_status.cpp include/process_status.hpp
+test-verdict: $(BUILD_DIR)/test_verdict
+	./$(BUILD_DIR)/test_verdict
+
+$(BUILD_DIR)/test_verdict: tests/test_verdict.cpp src/verdict.cpp src/comparator.cpp include/verdict.hpp include/comparator.hpp include/types.hpp
 	mkdir -p $(BUILD_DIR)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_process_status.cpp src/process_status.cpp $(LDLIBS) -o $@
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_verdict.cpp src/verdict.cpp src/comparator.cpp $(LDLIBS) -o $@
