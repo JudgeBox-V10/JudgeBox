@@ -8,6 +8,28 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { setTimeout: sleep } = require("node:timers/promises");
+const { createProbe, waitForResult } = require("../scripts/judge-core-probe");
+
+async function verify(probe) {
+  assert.equal((await probe.request("HEALTH_REQUEST")).payload.ready, true);
+  const id = "node-smoke";
+  const submission = { language: "cpp", source_code: "#include <iostream>\nint main(){int a,b;std::cin>>a>>b;std::cout << a+b;}", test_input: "4 6", expected_output: "10" };
+  assert.equal((await probe.request("SUBMIT_REQUEST", id, submission)).status, "ACCEPTED");
+  assert.equal((await probe.request("STATUS_REQUEST", id)).type, "STATUS_RESPONSE");
+  const result = await waitForResult(probe,id);
+  assert.equal(result.submission_id, id);
+  assert.equal(result.type, "RESULT_RESPONSE");
+  assert.equal(result.payload.verdict, "AC");
+  assert.equal(result.payload.actual_output, "10");
+  assert.equal((await probe.request("SUBMIT_REQUEST", id, submission)).error.code, "DUPLICATE_SUBMISSION");
+  assert.equal((await probe.request("STATUS_REQUEST","unknown")).error.code,"SUBMISSION_NOT_FOUND");
+}
+
+async function inherited(fd) {
+  const probe = createProbe(new net.Socket({fd,readable:true,writable:true}));
+  try { await verify(probe); console.log("Node.js to real JudgeBox worker via socketpair passed."); }
+  finally { probe.close(); }
+}
 
 async function main() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "judgebox-node-"));
@@ -38,65 +60,8 @@ async function main() {
       }
     }
     assert.ok(socket, "daemon listening on Unix socket");
-    const pending = new Map();
-    let input = Buffer.alloc(0), next = 0;
-    const failAll = (err) => {
-      for (const request of pending.values()) request.reject(err);
-      pending.clear();
-    };
-    socket.on("error", failAll);
-    socket.on("close", () => failAll(new Error("Socket closed")));
-    socket.on("data", chunk => {
-      input = Buffer.concat([input, chunk]);
-      while (input.length >= 4) {
-        const length = input.readUInt32BE(0);
-        if (!length || length > 8 * 1024 * 1024) {
-          socket.destroy(new Error("Invalid response length")); return;
-        }
-        if (input.length < length + 4) return;
-        let response;
-        try { response = JSON.parse(input.subarray(4, length + 4).toString("utf8")); }
-        catch (err) { socket.destroy(err); return; }
-        input = input.subarray(length + 4);
-        const request = pending.get(response.request_id);
-        if (!request) { socket.destroy(new Error("Unknown response ID")); return; }
-        pending.delete(response.request_id);
-        request.resolve(response);
-      }
-    });
-    function call(type, submission_id, payload = {}) {
-      const request_id = `node-${++next}`;
-      const data = Buffer.from(JSON.stringify({ version: 1, type, request_id, submission_id, payload }));
-      const header = Buffer.alloc(4); header.writeUInt32BE(data.length);
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          pending.delete(request_id); reject(new Error("Request timeout"));
-        }, 3000);
-        pending.set(request_id, {
-          resolve: value => { clearTimeout(timer); resolve(value); },
-          reject: error => { clearTimeout(timer); reject(error); },
-        });
-        socket.write(header); socket.write(data);
-      });
-    }
-    assert.equal((await call("HEALTH_REQUEST", null)).payload.ready, true);
-    const id = "node-smoke";
-    const submission = { language: "cpp", source_code: "#include <iostream>\nint main(){std::cout << 10;}", test_input: "", expected_output: "10" };
-    assert.equal((await call("SUBMIT_REQUEST", id, submission)).status, "ACCEPTED");
-    const deadline = Date.now() + 30000;
-    let result;
-    while (Date.now() < deadline) {
-      const response = await call("RESULT_REQUEST", id);
-      assert.equal(response.submission_id, id);
-      if (response.type === "RESULT_RESPONSE") { result = response; break; }
-      assert.equal(response.error.code, "RESULT_NOT_READY");
-      await sleep(25);
-    }
-    assert.ok(result, "final result");
-    assert.equal(result.payload.verdict, "AC");
-    assert.equal(result.payload.actual_output, "10");
-    assert.equal((await call("SUBMIT_REQUEST", id, submission)).error.code, "DUPLICATE_SUBMISSION");
-    socket.end();
+    const probe = createProbe(socket);
+    try { await verify(probe); } finally { probe.close(); }
     child.kill("SIGTERM");
     const status = await exited;
     assert.equal(status.code, 0);
@@ -116,4 +81,4 @@ async function main() {
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+(process.argv[2] === "--fd" ? inherited(Number(process.argv[3])) : main()).catch(error => { console.error(error); process.exitCode = 1; });

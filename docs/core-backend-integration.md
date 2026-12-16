@@ -89,3 +89,45 @@ Final results additionally expose optional worker_id, cpu_time_ms,
 peak_memory_bytes and total_time_ms (null when unavailable), plus the
 wall_time_exceeded and cpu_time_exceeded flags. These are additive v1
 fields; clients should ignore unknown response fields.
+
+## Minimal Node.js reference client (development only)
+
+`scripts/judge-core-probe.js` uses only Node.js built-ins. It is a runnable
+development tool for checking the C++ protocol, not the TECH-29 production
+Express evaluation service. It can query health, submit, retrieve status,
+retrieve a result, or submit and wait for an actual verdict. Requests use
+fresh IDs, responses are correlated and validated, and timeouts close the
+connection without automatically replaying a submission.
+
+Start the headless daemon as above, then in another terminal:
+
+```bash
+export JUDGE_SOCKET_PATH=/tmp/judgebox-run/judge.sock
+node scripts/judge-core-probe.js health
+# Use a controlled C++ fixture and text files containing test data.
+node scripts/judge-core-probe.js evaluate demo-1 tests/fixtures/addition.cpp tests/fixtures/addition.in tests/fixtures/addition.out
+node scripts/judge-core-probe.js status demo-1
+node scripts/judge-core-probe.js result demo-1
+```
+
+Use a unique submission ID for each new submission. If a submit response is
+lost or times out, query the same ID instead of blindly submitting again.
+
+Cross-language verification without creating a filesystem listener:
+
+```bash
+make test-socket-node-pair
+```
+
+This optional Linux test requires Node.js and Python 3. A test-only adapter
+receives a pre-connected Unix socketpair descriptor from a Python test driver;
+the Node client sends actual protocol messages through that socket to the
+real daemon, compiler, executor and persistent workers. It verifies health,
+submission ACK, status, AC output, duplicate rejection, unknown IDs and
+workspace cleanup. The filesystem listener itself is separately covered by
+`make test-socket-node` and `make test-socket-server`.
+
+Ahmed's TECH-29 still owns the production Node client and evaluation service,
+shared/reconnecting connections, concurrent request tracking, Express health
+integration and backend lifecycle. TECH-34/35 own persistence and API routes.
+No production backend files are added or modified by this probe.

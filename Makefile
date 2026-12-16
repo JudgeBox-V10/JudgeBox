@@ -294,3 +294,10 @@ test-socket-integration: $(BUILD_DIR)/test_socket_integration
 # Optional cross-language filesystem socket smoke test (requires Node.js).
 test-socket-node: $(TARGET)
 	timeout 60s node tests/test_backend_core_integration.js
+
+# TECH-27 cross-language integration independent of filesystem listener access.
+.PHONY: test-socket-node-pair
+$(BUILD_DIR)/test_socketpair_daemon: tests/test_socketpair_daemon.cpp $(CORE_TEST_OBJ) $(wildcard include/*.hpp)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(CORE_TEST_OBJ) $(LDLIBS) -o $@
+test-socket-node-pair: $(BUILD_DIR)/test_socketpair_daemon
+	timeout 90s python3 tests/test_node_socketpair.py
