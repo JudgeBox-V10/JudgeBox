@@ -19,3 +19,5 @@
 - [TECH-06 — Core Integration and Process-Group Termination](core-integration.md)
 
 - [TECH-25 — Unix Socket Server and Communication Protocol](socket-protocol.md)
+
+- [TECH-26 — Concurrent Socket Communication](socket-connections.md)
