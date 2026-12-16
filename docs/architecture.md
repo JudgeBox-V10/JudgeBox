@@ -60,7 +60,7 @@ Sprint 1 focuses on a standalone terminal-based judge. Backend, database and web
 | process_status | Interpretation of termination status |
 | process_control | Process-group management and termination |
 | cleanup | Child reaping and descriptor cleanup |
-| job | Submission validation and identification |
+| job | [Submission validation and identification](job-validation.md) |
 | job_queue | FIFO submission queue |
 | worker_pool | Worker-process creation and lifecycle |
 | dispatcher | Assignment of jobs to available workers |
@@ -150,6 +150,9 @@ The following are proposed default settings:
 | Standard error capture limit | 64 KiB |
 | Compiler diagnostics limit | 64 KiB |
 | Watchdog interval | 10 milliseconds |
+| Maximum submission source size | 1 MiB |
+| Maximum test input size | 1 MiB |
+| Maximum expected output size | 1 MiB |
 
 Resource restrictions are applied inside the execution child before exec.
 
