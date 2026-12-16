@@ -50,3 +50,12 @@ make test-config test-job-status
 
 See [TECH-22 documentation](../docs/configuration-and-job-status.md)
 for configuration fields and progress notification semantics.
+
+Run TECH-23 workspace lifecycle and compiler/cleanup integration tests:
+
+```bash
+make test-workspace
+```
+
+See [workspace management](../docs/workspace-management.md) for the ownership
+and process completion contract.
