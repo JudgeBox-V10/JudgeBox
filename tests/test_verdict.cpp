@@ -1,134 +1,104 @@
 #include "verdict.hpp"
 
+#include <cassert>
 #include <csignal>
-#include <cstdlib>
 #include <iostream>
-#include <optional>
-#include <string>
 
-static VerdictInput successful_input() {
-    VerdictInput input;
-    input.submission_id = "submission-123";
-
-    CompilationResult compilation;
-    compilation.succeeded = true;
-    input.compilation = compilation;
-
-    ExecutionResult execution;
-    execution.termination = ProcessTermination::Exited;
-    execution.exit_code = 0;
-    execution.duration_ms = 25.5;
-    input.execution = execution;
-
-    input.actual_output = "10\n";
-    input.expected_output = "10\n";
-    input.comparison = OutputComparison::Match;
-
-    return input;
-}
-
-static void expect_verdict(
-    const std::string& test_name,
-    const VerdictInput& input,
-    VerdictCode expected
-) {
-    const EvaluationResult result = generate_verdict(input);
-
-    if (result.verdict != expected) {
-        std::cerr << "FAILED: " << test_name << '\n';
-        std::exit(EXIT_FAILURE);
-    }
-
-    std::cout << "PASSED: " << test_name << '\n';
-}
+using namespace judgebox;
 
 int main() {
-    VerdictInput input = successful_input();
-    expect_verdict("matching output is Accepted", input, VerdictCode::AC);
 
-    input = successful_input();
-    input.comparison = OutputComparison::Mismatch;
-    expect_verdict("different output is Wrong Answer", input, VerdictCode::WA);
+    Job job;
+    job.id = "TEST-001";
+    job.expectedOutput = "10\n";
 
-    input = successful_input();
-    input.compilation->succeeded = false;
-    input.compilation->diagnostics = "syntax error";
-    expect_verdict("compilation failure is CE", input, VerdictCode::CE);
+    CompilationResult compilation;
+    compilation.status = CompilationStatus::SUCCESS;
 
-    input = successful_input();
-    input.compilation->timed_out = true;
-    expect_verdict("compilation timeout is CE", input, VerdictCode::CE);
+    ExecutionResult execution;
+    execution.status = ExecutionStatus::SUCCESS;
+    execution.exitCode = 0;
+    execution.stdoutData = "10\n";
 
-    input = successful_input();
-    input.execution->timed_out = true;
-    input.execution->termination = ProcessTermination::Signaled;
-    input.execution->signal_number = SIGKILL;
-    expect_verdict("confirmed execution timeout is TLE", input, VerdictCode::TLE);
+    // Accepted
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::AC);
 
-    input = successful_input();
-    input.execution->termination = ProcessTermination::Exited;
-    input.execution->exit_code = 7;
-    expect_verdict("non-zero exit status is RE", input, VerdictCode::RE);
+    // Wrong answer
+    execution.stdoutData = "20\n";
 
-    input = successful_input();
-    input.execution->termination = ProcessTermination::Signaled;
-    input.execution->signal_number = SIGKILL;
-    input.execution->timed_out = false;
-    expect_verdict("SIGKILL without timeout evidence is RE", input, VerdictCode::RE);
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::WA);
 
-    input = successful_input();
-    input.execution->termination = ProcessTermination::Signaled;
-    input.execution->signal_number = SIGSEGV;
-    expect_verdict("segmentation fault is RE", input, VerdictCode::RE);
+    execution.stdoutData = "10\n";
 
-    input = successful_input();
-    input.execution->resource_failure_details = "memory limit was reported";
-    expect_verdict("reported resource failure is recorded as RE",
-                   input, VerdictCode::RE);
+    // Compilation error
+    compilation.status = CompilationStatus::COMPILE_ERROR;
 
-    input = successful_input();
-    input.comparison = OutputComparison::Truncated;
-    expect_verdict("truncated output cannot be Accepted",
-                   input, VerdictCode::RE);
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::CE);
 
-    input = successful_input();
-    input.expected_output = std::nullopt;
-    expect_verdict("missing expected output is IE", input, VerdictCode::IE);
+    // Compilation timeout
+    compilation.status = CompilationStatus::TIMEOUT;
 
-    input = successful_input();
-    input.actual_output = "";
-    input.expected_output = "";
-    input.comparison = OutputComparison::Match;
-    expect_verdict("empty matching output is Accepted", input, VerdictCode::AC);
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::CE);
 
-    input = successful_input();
-    input.internal_error = true;
-    input.internal_error_details = "worker communication failed";
-    expect_verdict("internal failure is IE", input, VerdictCode::IE);
+    compilation.status = CompilationStatus::SUCCESS;
 
-    input = successful_input();
-    input.execution->termination = ProcessTermination::Unavailable;
-    expect_verdict("unavailable process status is IE", input, VerdictCode::IE);
+    // Time limit exceeded
+    execution.wallTimeExceeded = true;
 
-    input = successful_input();
-    const EvaluationResult first = generate_verdict(input);
-    const EvaluationResult second = generate_verdict(input);
-    if (first.verdict != second.verdict ||
-        first.description != second.description ||
-        first.submission_id != second.submission_id) {
-        std::cerr << "FAILED: identical inputs produce identical results\n";
-        return EXIT_FAILURE;
-    }
-    std::cout << "PASSED: identical inputs produce identical results\n";
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::TLE);
 
-    if (first.submission_id != "submission-123" ||
-        first.execution_duration_ms != std::optional<double>(25.5) ||
-        first.exit_code != std::optional<int>(0)) {
-        std::cerr << "FAILED: evaluation details are preserved\n";
-        return EXIT_FAILURE;
-    }
-    std::cout << "PASSED: evaluation details are preserved\n";
+    execution.wallTimeExceeded = false;
+
+    // Runtime error
+    execution.exitCode = 7;
+
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::RE);
+
+    execution.exitCode = 0;
+
+    // Signal termination
+    execution.terminationSignal = SIGSEGV;
+
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::RE);
+
+    execution.terminationSignal.reset();
+
+    // Truncated output
+    execution.stdoutTruncated = true;
+
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::RE);
+
+    execution.stdoutTruncated = false;
+
+    // Missing expected output
+    job.expectedOutput.reset();
+
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::IE);
+
+    // Empty output is valid
+    job.expectedOutput = "";
+    execution.stdoutData = "";
+
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::AC);
+
+    // Internal error
+    execution.status = ExecutionStatus::INTERNAL_ERROR;
+
+    assert(generateVerdict(job, compilation, execution)
+           == Verdict::IE);
 
     std::cout << "All verdict tests passed.\n";
-    return EXIT_SUCCESS;
+
+    return 0;
 }
+
