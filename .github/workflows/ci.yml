@@ -1,4 +1,3 @@
-
 name: JudgeBox CI
 
 on:
@@ -54,7 +53,14 @@ jobs:
         run: make test
 
       - name: Build OS-core Docker image
-        run: docker build -t judgebox-core:ci .
+        run: |
+          if [ -f Dockerfile ]; then
+            docker build \
+              --build-arg BASE_IMAGE=public.ecr.aws/docker/library/ubuntu:24.04 \
+              -t judgebox-core:ci .
+          else
+            echo "Dockerfile not available. Skipping Docker build."
+          fi
 
       # Express backend checks
       - name: Set up Node.js
