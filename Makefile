@@ -154,3 +154,15 @@ test-job-queue: $(BUILD_DIR)/test_job_queue
 $(BUILD_DIR)/test_job_queue: tests/test_job_queue.cpp src/job_queue.cpp src/job.cpp src/limits.cpp src/watchdog.cpp include/job_queue.hpp include/job.hpp include/types.hpp include/limits.hpp include/watchdog.hpp
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_job_queue.cpp src/job_queue.cpp src/job.cpp src/limits.cpp src/watchdog.cpp $(LDLIBS) -o $@
+
+# TECH-21 worker availability and FIFO dispatch tests
+.PHONY: test-dispatcher
+test: test-dispatcher
+
+test-dispatcher: $(BUILD_DIR)/test_dispatcher
+	timeout 15s ./$(BUILD_DIR)/test_dispatcher
+
+DISPATCHER_TEST_SRC := tests/test_dispatcher.cpp src/dispatcher.cpp src/job_queue.cpp src/job.cpp src/limits.cpp src/watchdog.cpp
+$(BUILD_DIR)/test_dispatcher: $(DISPATCHER_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DISPATCHER_TEST_SRC) $(LDLIBS) -o $@

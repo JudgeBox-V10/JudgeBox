@@ -1,6 +1,7 @@
 #include "daemon.hpp"
 
 #include <utility>
+#include <iostream>
 
 namespace judgebox {
 
@@ -76,7 +77,13 @@ namespace judgebox {
         running = false;
 
         // Called on the daemon event loop, not directly from a signal handler.
-        // Active worker shutdown and reaping are handled during integration.
+        // Resolve a partially transmitted job before cancelling waiting jobs.
+        // The worker pool must subsequently terminate/reap stopped workers.
+        if (const auto pending = dispatcher.pendingWorkerId()) {
+            std::string error;
+            if (!handleWorkerFailure(*pending, "Dispatch cancelled during shutdown.", error))
+                std::cerr << "Shutdown dispatch cleanup: " << error << '\n';
+        }
         for (const auto& cancelled : queue.cancelPending()) {
             auto found = jobs.find(cancelled.id);
             if (found != jobs.end())

@@ -32,3 +32,12 @@ make test-job-queue
 
 See [TECH-20 queue documentation](../docs/job-queue.md) for the dispatch
 contract and integration limitations.
+
+Run TECH-21's simulated worker dispatch tests:
+
+```bash
+make test-dispatcher
+```
+
+See [TECH-21 worker dispatch documentation](../docs/worker-dispatch.md)
+for coverage and real IPC integration limitations.
