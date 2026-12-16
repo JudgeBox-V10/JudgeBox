@@ -50,3 +50,13 @@ make test-config test-job-status
 
 See [TECH-22 documentation](../docs/configuration-and-job-status.md)
 for configuration fields and progress notification semantics.
+
+Run the TECH-24 terminal command and result presentation tests:
+
+```bash
+make test-cli
+```
+
+These tests use shared job validation, queue and status code with explicitly
+simulated workers. See [CLI usage](../docs/cli-usage.md) for the commands
+and outstanding real-worker verification.
