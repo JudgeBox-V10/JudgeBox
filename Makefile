@@ -52,13 +52,12 @@ run: $(TARGET)
 
 # Run all test suites
 test: test-compiler test-process-status test-watchdog \
-      test-timeout test-limits test-comparator
+      test-timeout test-limits test-comparator test-verdict
 	@echo "All test suites passed successfully."
 
 # US-05 automatic compilation tests
 test-compiler: $(COMPILER_TEST)
 	timeout 180s ./$(COMPILER_TEST)
-
 $(COMPILER_TEST): $(COMPILER_TEST_SRC) include/compiler.hpp include/types.hpp
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(COMPILER_TEST_SRC) $(LDLIBS) -o $@
@@ -112,3 +111,15 @@ rebuild:
 	$(MAKE) all
 
 -include $(DEPS)
+
+# TECH-15 verdict generation tests
+.PHONY: test-verdict
+
+test: test-verdict
+
+test-verdict: $(BUILD_DIR)/test_verdict
+	./$(BUILD_DIR)/test_verdict
+
+$(BUILD_DIR)/test_verdict: tests/test_verdict.cpp src/verdict.cpp src/comparator.cpp include/verdict.hpp include/comparator.hpp include/types.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_verdict.cpp src/verdict.cpp src/comparator.cpp $(LDLIBS) -o $@
