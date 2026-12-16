@@ -282,3 +282,15 @@ $(BUILD_DIR)/test_socket_connections: $(SOCKET_CONNECTION_TEST_SRC) $(wildcard i
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SOCKET_CONNECTION_TEST_SRC) $(LDLIBS) -o $@
 test-socket-connections: $(BUILD_DIR)/test_socket_connections
 	timeout 20s ./$(BUILD_DIR)/test_socket_connections
+
+# TECH-27 socket requests through the real daemon and worker pool
+.PHONY: test-socket-integration test-socket-node
+test: test-socket-integration
+$(BUILD_DIR)/test_socket_integration: tests/test_socket_integration.cpp $(CORE_TEST_OBJ) $(wildcard include/*.hpp)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(CORE_TEST_OBJ) $(LDLIBS) -o $@
+test-socket-integration: $(BUILD_DIR)/test_socket_integration
+	timeout 90s ./$(BUILD_DIR)/test_socket_integration
+
+# Optional cross-language filesystem socket smoke test (requires Node.js).
+test-socket-node: $(TARGET)
+	timeout 60s node tests/test_backend_core_integration.js

@@ -96,6 +96,9 @@ namespace judgebox {
        JobStatus status = JobStatus::QUEUED;
 
        std::uint64_t submittedAtMs = 0;
+
+       // Optional trusted per-job ceiling, validated against daemon configuration.
+       std::optional<std::uint64_t> compileTimeoutMs;
    };
 
 

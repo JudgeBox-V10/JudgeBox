@@ -102,3 +102,6 @@ See [protocol documentation](../docs/socket-protocol.md).
 
 ## TECH-26
 Run `make test-socket-connections` for bounded concurrent socket communication.
+
+## TECH-27
+Run `make test-socket-integration` for real daemon/worker evaluation over socketpairs. Run `make test-socket-node` on Linux with Node.js to exercise the real filesystem endpoint.

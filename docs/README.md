@@ -21,3 +21,5 @@
 - [TECH-25 — Unix Socket Server and Communication Protocol](socket-protocol.md)
 
 - [TECH-26 — Concurrent Socket Communication](socket-connections.md)
+
+- [TECH-27 — OS-Core and Backend Socket Integration](core-backend-integration.md)

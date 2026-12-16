@@ -58,6 +58,8 @@ namespace judgebox {
 
         ~JudgeDaemon();
         bool shutdownRequested() const;
+        // Used only for socket jobs after the bounded retention window.
+        bool forgetCompletedJob(const std::string& id);
 
         bool submitJob(
             Job job,

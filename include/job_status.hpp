@@ -21,6 +21,7 @@ namespace judgebox {
     public:
         bool registerJob(const Job& job, std::string& error);
         bool removeUnassigned(const std::string& id);
+        bool removeCompleted(const std::string& id);
         bool markDispatched(const std::string& id, int workerId, std::string& error);
         bool recordProgress(const std::string& id, int workerId, JobStatus next,
                             std::string& error);
