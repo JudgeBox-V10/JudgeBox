@@ -46,6 +46,8 @@ compile_fixture() {
 }
 
 expect_compile_failure() {
+    [[ -f "$FIXTURE_DIR/compilation_error.cpp" ]] || return 1
+
     if g++ -std=c++17 -Wall -Wextra -Wpedantic -O0 \
         "$FIXTURE_DIR/compilation_error.cpp" \
         -o "$BUILD_DIR/compilation_error" \
@@ -69,11 +71,15 @@ check_addition_output() {
 }
 
 check_wrong_answer_fixture() {
+    [[ -f "$FIXTURE_DIR/wrong_answer.out" ]] || return 1
+
     timeout 5s "$BUILD_DIR/wrong_answer" \
         >"$BUILD_DIR/wrong_answer.actual" || return 1
 
-    ! cmp -s "$FIXTURE_DIR/wrong_answer.out" \
+    cmp -s "$FIXTURE_DIR/wrong_answer.out" \
         "$BUILD_DIR/wrong_answer.actual"
+
+    [[ $? -eq 1 ]]
 }
 
 check_runtime_failure() {
@@ -211,7 +217,7 @@ run_optional_module_test "comparator" \
     tests/test_comparator.cpp src/comparator.cpp
 
 run_optional_module_test "verdict" \
-    tests/test_verdict.cpp src/verdict.cpp
+    tests/test_verdict.cpp src/verdict.cpp src/comparator.cpp
 
 run_optional_module_test "cleanup" \
     tests/test_cleanup.cpp src/cleanup.cpp
@@ -221,3 +227,4 @@ printf '\nTests passed: %d\nTests failed: %d\n' "$PASSED" "$FAILED"
 if [[ "$FAILED" -ne 0 ]]; then
     exit 1
 fi
+

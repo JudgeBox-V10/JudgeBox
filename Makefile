@@ -123,3 +123,12 @@ test-verdict: $(BUILD_DIR)/test_verdict
 $(BUILD_DIR)/test_verdict: tests/test_verdict.cpp src/verdict.cpp src/comparator.cpp include/verdict.hpp include/comparator.hpp include/types.hpp
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_verdict.cpp src/verdict.cpp src/comparator.cpp $(LDLIBS) -o $@
+
+
+# TECH-18 regression tests
+.PHONY: test-regression
+
+test: test-regression
+
+test-regression:
+	bash tests/run_tests.sh
