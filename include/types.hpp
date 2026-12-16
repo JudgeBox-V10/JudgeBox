@@ -1,81 +1,214 @@
-
 #ifndef JUDGEBOX_TYPES_HPP
 #define JUDGEBOX_TYPES_HPP
-
-#include <string>
-#include <vector>
 #include <cstdint>
+#include <string>
+#include <optional>
+#include <sys/types.h>
 
-enum class Verdict {
-    PENDING, AC, WA, CE, TLE, RE, IE
-};
+namespace judgebox {
 
-enum class JobStatus {
-    QUEUED, COMPILING, RUNNING, COMPLETED, FAILED
-};
+    // Final evaluation verdict
+    enum class Verdict {
+        PENDING,
+        AC,
+        WA,
+        CE,
+        TLE,
+        RE,
+        IE
+    };
 
-enum class WorkerStatus {
-    IDLE, BUSY, STOPPED
-};
+    // Current submission state
+    enum class JobStatus {
+        QUEUED,
+        COMPILING,
+        RUNNING,
+        COMPLETED,
+        FAILED
+    };
 
-enum class CompilationStatus {
-    SUCCESS, FAILED
-};
+    // Current worker state
+    enum class WorkerStatus {
+        IDLE,
+        BUSY,
+        STOPPED
+    };
 
-enum class ExecutionStatus {
-    SUCCESS, TIME_LIMIT, RUNTIME_ERROR
-};
+// Outcome of the compilation stage
+   enum class CompilationStatus {
+       NOT_STARTED,
+       SUCCESS,
+       COMPILE_ERROR,
+       TIMEOUT,
+       INTERNAL_ERROR
+    };
+// Outcome of the program execution stage
+   enum class ExecutionStatus {
+       NOT_STARTED,
+        SUCCESS,
+        TIME_LIMIT_EXCEEDED,
+        RUNTIME_ERROR,
+        OUTPUT_LIMIT_EXCEEDED,
+        INTERNAL_ERROR
+   };
 
-struct ResourceLimits {
-    int timeLimitMs = 2000;
-    int memoryLimitMb = 256;
-};
 
-struct Job {
-    std::string id;
-    std::string sourcePath;
-    std::string language = "cpp";
-    std::string input;
-    std::string expectedOutput;
-    std::string workspacePath;
-    ResourceLimits limits;
-    JobStatus status = JobStatus::QUEUED;
-    int64_t submittedAtMs = 0;
-};
+// Resource restrictions for an individual submission
+   struct ResourceLimits {
 
-struct CompilationResult {
-    bool success = false;
-    std::string diagnostics;
-    std::string executablePath;
-};
+       std::uint64_t cpuSoftSeconds = 2;
+       std::uint64_t cpuHardSeconds = 3;
+ 
+       std::uint64_t wallTimeMs = 5000;
 
-struct ExecutionResult {
-    ExecutionStatus status = ExecutionStatus::SUCCESS;
-    std::string output;
-    std::string error;
-    int durationMs = 0;
-    int exitCode = 0;
-};
+       std::uint64_t memoryBytes = 128ULL * 1024 * 1024;
 
-struct EvaluationResult {
-    std::string jobId;
-    Verdict verdict = Verdict::PENDING;
-    std::string compileOutput;
-    std::string runtimeOutput;
-    std::string errorMessage;
-    int durationMs = 0;
-};
+       std::uint64_t fileSizeBytes = 5ULL * 1024 * 1024;
 
-struct WorkerInfo {
-    int id = 0;
-    WorkerStatus status = WorkerStatus::IDLE;
-    std::string jobId;
-};
+       std::uint64_t maxOpenFiles = 64;
 
-struct JudgeConfig {
-    std::string compiler = "g++";
-    std::string standard = "c++17";
-    int workerCount = 2;
-};
+       std::uint64_t maxStdoutBytes = 1024ULL * 1024;
 
+       std::uint64_t maxStderrBytes = 64ULL * 1024;
+   };
+
+
+
+
+
+// Represents an individual programming submission
+   struct Job {
+
+       std::string id;
+
+       std::string sourcePath;
+
+       std::string language = "cpp";
+
+       std::string input;
+
+       std::optional<std::string> expectedOutput;
+
+       ResourceLimits limits;
+
+       std::string workspacePath;
+
+       JobStatus status = JobStatus::QUEUED;
+
+       std::uint64_t submittedAtMs = 0;
+   };
+
+
+
+// Result produced by the compilation engine
+   struct CompilationResult {
+
+       CompilationStatus status =
+           CompilationStatus::NOT_STARTED;
+
+       std::string executablePath;
+
+       std::string diagnostics;
+
+       std::optional<int> exitCode;
+
+       std::optional<int> terminationSignal;
+
+       std::uint64_t durationMs = 0;
+
+       bool diagnosticsTruncated = false;
+
+       std::string errorMessage;
+    };
+
+// Result produced by the program execution engine
+   struct ExecutionResult {
+
+       ExecutionStatus status =
+           ExecutionStatus::NOT_STARTED;
+
+       std::string stdoutData;
+
+       std::string stderrData;
+
+       std::optional<int> exitCode;
+
+       std::optional<int> terminationSignal;
+
+       std::optional<std::uint64_t> wallTimeMs;
+
+       std::optional<std::uint64_t> cpuTimeMs;
+
+       std::optional<std::uint64_t> peakMemoryBytes;
+
+       bool wallTimeExceeded = false;
+
+       bool cpuTimeExceeded = false;
+
+       bool stdoutTruncated = false;
+
+       bool stderrTruncated = false;
+
+       std::string errorMessage;
+   };
+
+
+// Complete evaluation result of a submission
+   struct EvaluationResult {
+
+       std::string jobId;
+
+       Verdict verdict = Verdict::PENDING;
+
+       JobStatus status = JobStatus::QUEUED;
+
+       CompilationResult compilation;
+
+       ExecutionResult execution;
+
+       std::optional<int> workerId;
+
+       std::optional<std::uint64_t> totalTimeMs;
+
+       std::string message;
+   };
+
+// Information maintained by the daemon about a worker
+   struct WorkerInfo {
+
+       int id = 0;
+
+       pid_t pid = -1;
+
+       WorkerStatus status = WorkerStatus::STOPPED;
+
+       std::optional<std::string> currentJobId;
+
+       int jobWriteFd = -1;
+
+       int resultReadFd = -1;
+   };
+
+// Global configuration of JudgeBox
+   struct JudgeConfig {
+
+       int workerCount = 3;
+
+       int maxQueueSize = 100;
+
+       std::uint64_t compileTimeoutMs = 15000;
+
+       std::uint64_t maxCompilerOutputBytes =
+           64ULL * 1024;
+
+       std::uint64_t watchdogIntervalMs = 10;
+
+       std::string compilerPath = "/usr/bin/g++";
+
+       std::string workspaceRoot = "workspaces";
+
+       ResourceLimits defaultLimits;
+   };
+
+}
 #endif
