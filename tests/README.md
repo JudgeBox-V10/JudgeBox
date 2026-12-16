@@ -69,3 +69,12 @@ make test-workspace
 
 See [workspace management](../docs/workspace-management.md) for the ownership
 and process completion contract.
+
+Run the real TECH-02 execution and I/O tests:
+
+```bash
+make test-executor
+```
+
+See [execution engine documentation](../docs/execution-engine.md) for the
+process ownership and cleanup contract.

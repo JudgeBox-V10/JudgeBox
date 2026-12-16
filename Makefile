@@ -219,3 +219,15 @@ WORKSPACE_TEST_SRC := tests/test_workspace.cpp src/workspace.cpp src/compiler.cp
 $(BUILD_DIR)/test_workspace: $(WORKSPACE_TEST_SRC) $(wildcard include/*.hpp)
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(WORKSPACE_TEST_SRC) $(LDLIBS) -o $@
+
+# TECH-02 execution engine with shared TECH-08/09 I/O interfaces
+.PHONY: test-executor
+test: test-executor
+
+EXECUTOR_TEST_SRC := tests/test_executor.cpp src/executor.cpp src/pipes.cpp src/io_handler.cpp src/limits.cpp src/watchdog.cpp src/process_control.cpp src/process_status.cpp src/cleanup.cpp src/compiler.cpp src/workspace.cpp
+$(BUILD_DIR)/test_executor: $(EXECUTOR_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(EXECUTOR_TEST_SRC) $(LDLIBS) -o $@
+
+test-executor: $(BUILD_DIR)/test_executor
+	timeout 60s ./$(BUILD_DIR)/test_executor
