@@ -1,35 +1,4 @@
-<<<<<<< HEAD
-#include "verdict.hpp"
 
-namespace judgebox {
-
-Verdict generateVerdict(
-    const Job& job,
-    const CompilationResult& compilation,
-    const ExecutionResult& execution
-) {
-    (void)job;
-
-    if (compilation.status == CompilationStatus::COMPILE_ERROR)
-        return Verdict::CE;
-
-    if (compilation.status != CompilationStatus::SUCCESS)
-        return Verdict::IE;
-
-    if (execution.status == ExecutionStatus::TIME_LIMIT_EXCEEDED)
-        return Verdict::TLE;
-
-    if (execution.status == ExecutionStatus::RUNTIME_ERROR)
-        return Verdict::RE;
-
-    if (execution.status != ExecutionStatus::SUCCESS)
-        return Verdict::IE;
-
-    return Verdict::AC;
-}
-
-} // namespace judgebox
-=======
 #include "verdict.hpp"
 #include "comparator.hpp"
 
@@ -49,7 +18,6 @@ Verdict generateVerdict(
 
     // Compilation result
     switch (compilation.status) {
-
         case CompilationStatus::INTERNAL_ERROR:
         case CompilationStatus::NOT_STARTED:
             return Verdict::IE;
@@ -68,22 +36,21 @@ Verdict generateVerdict(
         return Verdict::IE;
     }
 
-    // Confirmed execution timeout
+    // Time limit exceeded
     if (execution.status == ExecutionStatus::TIME_LIMIT_EXCEEDED ||
         execution.wallTimeExceeded ||
-        execution.cpuTimeExceeded ||
-        execution.terminationSignal == SIGXCPU) {
+        execution.cpuTimeExceeded) {
         return Verdict::TLE;
     }
 
-    // Runtime or output limit failure
+    // Runtime error or output limit exceeded
     if (execution.status == ExecutionStatus::RUNTIME_ERROR ||
         execution.status == ExecutionStatus::OUTPUT_LIMIT_EXCEEDED ||
         execution.stdoutTruncated) {
         return Verdict::RE;
     }
 
-    // Signal-based termination
+    // Other signal-based termination
     if (execution.terminationSignal.has_value()) {
         return Verdict::RE;
     }
@@ -93,7 +60,7 @@ Verdict generateVerdict(
         return Verdict::IE;
     }
 
-    // Abnormal exit
+    // Abnormal program exit
     if (*execution.exitCode != 0) {
         return Verdict::RE;
     }
@@ -102,7 +69,7 @@ Verdict generateVerdict(
         return Verdict::IE;
     }
 
-    // Use the existing TECH-14 comparator
+    // Compare actual output with expected output
     const ComparisonResult comparison = compare_output(
         execution.stdoutData,
         job.expectedOutput,
@@ -110,7 +77,6 @@ Verdict generateVerdict(
     );
 
     switch (comparison.status) {
-
         case ComparisonStatus::Match:
             return Verdict::AC;
 
@@ -128,4 +94,3 @@ Verdict generateVerdict(
 }
 
 } // namespace judgebox
->>>>>>> origin/develop
