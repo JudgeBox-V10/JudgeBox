@@ -132,3 +132,14 @@ test: test-regression
 
 test-regression:
 	bash tests/run_tests.sh
+
+# TECH-19 submission job tests
+.PHONY: test-job
+test: test-job
+
+test-job: $(BUILD_DIR)/test_job
+	timeout 15s ./$(BUILD_DIR)/test_job
+
+$(BUILD_DIR)/test_job: tests/test_job.cpp src/job.cpp src/limits.cpp src/watchdog.cpp include/job.hpp include/types.hpp include/limits.hpp include/watchdog.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_job.cpp src/job.cpp src/limits.cpp src/watchdog.cpp $(LDLIBS) -o $@

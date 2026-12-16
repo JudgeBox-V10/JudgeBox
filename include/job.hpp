@@ -11,6 +11,14 @@ namespace judgebox {
         std::string& errorMessage
     );
 
+    // Create a new submission; the daemon assigns its identity.
+    // Call this before enqueueing. Never regenerate IDs in workers.
+    std::optional<Job> createJob(
+        Job submission,
+        const JudgeConfig& config,
+        std::string& errorMessage
+    );
+
     std::string generateJobId();
 
     std::uint64_t currentTimestampMs();
