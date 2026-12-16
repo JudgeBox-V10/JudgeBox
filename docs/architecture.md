@@ -236,3 +236,10 @@ Sprint 1 must use controlled test programs only. Stronger execution isolation is
 Shared data structures, module interfaces, initial daemon architecture and the incremental build system have been established.
 
 The actual compilation engine, execution engine, worker pool, IPC protocol, resource enforcement and other module implementations are developed through their respective technical stories.
+
+## TECH-21 dispatcher
+
+The daemon-owned persistent dispatcher reserves idle workers, retains partially
+sent IPC frames, confirms FIFO removal after delivery, validates terminal
+results and releases active submission identifiers. See [worker dispatch](worker-dispatch.md)
+for the integration contract and remaining worker-pool/event-loop dependencies.

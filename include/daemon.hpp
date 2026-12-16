@@ -5,6 +5,7 @@
 #include "types.hpp"
 #include "job_queue.hpp"
 #include "worker_pool.hpp"
+#include "dispatcher.hpp"
 
 namespace judgebox {
 
@@ -17,6 +18,7 @@ namespace judgebox {
         JobQueue queue;
 
         WorkerPool pool;
+        Dispatcher dispatcher;
 
         std::unordered_map<std::string, Job> jobs;
 
@@ -26,6 +28,15 @@ namespace judgebox {
         > results;
 
         bool running = false;
+
+        // Event-loop hooks: invoke on queued jobs, channel readiness and
+        // worker termination respectively.
+        DispatchStatus dispatchQueuedJobs(std::string& errorMessage);
+        bool acceptWorkerResult(int workerId, EvaluationResult result,
+                                std::string& errorMessage);
+        bool handleWorkerFailure(int workerId, const std::string& reason,
+                                 std::string& errorMessage);
+        void recordDispatchResult(EvaluationResult result);
 
         bool initialize(
             std::string& errorMessage
