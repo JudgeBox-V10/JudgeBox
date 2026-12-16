@@ -43,13 +43,18 @@ function validateCorsOrigin(value) {
   try {
     const url = new URL(value);
 
-    if (!["http:", "https:"].includes(url.protocol)) {
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.origin !== value
+    ) {
       throw new Error();
     }
 
     return value;
   } catch {
-    throw new Error("CORS_ORIGIN must be a valid HTTP or HTTPS URL.");
+    throw new Error(
+      "CORS_ORIGIN must be a valid HTTP or HTTPS origin without a path."
+    );
   }
 }
 
