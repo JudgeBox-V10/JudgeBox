@@ -1,19 +1,38 @@
-#ifndef JUDGEBOX_COMPARATOR_HPP
-#define JUDGEBOX_COMPARATOR_HPP
+#pragma once
 
+#include <optional>
 #include <string>
 
 namespace judgebox {
 
-    std::string normalizeOutput(
-        const std::string& output
-    );
+enum class ComparisonStatus {
+    Match,
+    Mismatch,
+    MissingExpectedOutput,
+    TruncatedOutput
+};
 
-    bool compareOutput(
-        const std::string& expected,
-        const std::string& actual
-    );
+struct ComparisonResult {
+    ComparisonStatus status;
 
-}
+    bool matches() const {
+        return status == ComparisonStatus::Match;
+    }
+};
 
-#endif
+// Original architecture interfaces
+std::string normalizeOutput(const std::string& output);
+
+bool compareOutput(
+    const std::string& expected,
+    const std::string& actual
+);
+
+// Extended comparison interface
+ComparisonResult compare_output(
+    const std::string& actual_output,
+    const std::optional<std::string>& expected_output,
+    bool actual_output_truncated = false
+);
+
+} // namespace judgebox
