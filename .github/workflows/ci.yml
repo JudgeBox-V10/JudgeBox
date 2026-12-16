@@ -22,6 +22,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # C++ OS-core checks
       - name: Install C++ dependencies
         run: |
           sudo apt-get update
@@ -33,7 +34,7 @@ jobs:
       - name: Build JudgeBox
         run: make
 
-      - name: Check all OS core modules
+      - name: Check all OS-core modules
         run: make check
 
       - name: Verify executable
@@ -48,15 +49,10 @@ jobs:
       - name: Run JudgeBox
         run: timeout 10s ./judgebox
 
-      - name: Run automated tests
-        run: |
-          if grep -Eq '^[[:space:]]*test[[:space:]]*:' Makefile; then
-            make test
-          else
-            echo "No test target available. Skipping tests."
-          fi
+      - name: Run OS-core automated tests
+        run: make test
 
-      - name: Build Docker image
+      - name: Build OS-core Docker image
         run: |
           if [ -f Dockerfile ]; then
             docker build \
@@ -65,3 +61,26 @@ jobs:
           else
             echo "Dockerfile not available. Skipping Docker build."
           fi
+
+      # Express backend checks
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Configure backend test environment
+        working-directory: backend
+        run: cp .env.example .env
+
+      - name: Run backend automated tests
+        working-directory: backend
+        run: npm test
+
+      - name: Build backend Docker image
+        run: docker build -t judgebox-backend:ci ./backend
