@@ -7,3 +7,5 @@
 - [TECH-21 — Worker Availability and FIFO Job Dispatch](worker-dispatch.md)
 
 - [TECH-22 — Configuration and Submission Lifecycle](configuration-and-job-status.md)
+
+- [TECH-24 — Standalone Terminal Interface](cli-usage.md)

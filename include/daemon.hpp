@@ -6,6 +6,7 @@
 #include "worker_pool.hpp"
 #include "dispatcher.hpp"
 #include "job_status.hpp"
+#include "cli.hpp"
 
 namespace judgebox {
 
@@ -62,6 +63,13 @@ namespace judgebox {
         std::optional<EvaluationResult> getResult(
             const std::string& jobId
         ) const;
+
+        // Same-thread terminal adapter. processEvents() must be bounded;
+        // the integrated daemon owns worker readiness and IPC.
+        bool startCli(std::string& errorMessage);
+        bool serviceCli(std::string& errorMessage);
+        QueueSnapshot getQueueSnapshot() const;
+        std::vector<WorkerInfo> getWorkerSnapshot() const;
 
         int run();
 

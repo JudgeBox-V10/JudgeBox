@@ -8,11 +8,19 @@ LDLIBS := -pthread
 TARGET := judgebox
 BUILD_DIR := build
 
-# Main application
-SRC := src/main.cpp
-
 # All source files for compilation checks
 ALL_SRC := $(wildcard src/*.cpp)
+
+# Standalone terminal and validation modules can link before the worker
+# core is complete. Once TECH-02/05/06/10/23 are integrated, opt in to the
+# full daemon build with make clean && make INTEGRATED_CORE=1.
+INTEGRATED_CORE ?= 0
+ifeq ($(INTEGRATED_CORE),1)
+SRC := $(ALL_SRC)
+CPPFLAGS += -DJUDGEBOX_INTEGRATED_CORE
+else
+SRC := src/main.cpp src/cli.cpp src/job.cpp src/job_status.cpp src/config.cpp src/limits.cpp src/watchdog.cpp
+endif
 
 OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SRC))
 ALL_OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(ALL_SRC))
@@ -185,3 +193,17 @@ test-job-status: $(BUILD_DIR)/test_job_status
 $(BUILD_DIR)/test_job_status: tests/test_job_status.cpp src/job_status.cpp include/job_status.hpp include/types.hpp
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_job_status.cpp src/job_status.cpp $(LDLIBS) -o $@
+
+# TECH-24 terminal command and result presentation tests
+.PHONY: test-cli
+test: test-cli
+
+test-cli: $(BUILD_DIR)/test_cli $(TARGET)
+	timeout 15s ./$(BUILD_DIR)/test_cli
+	./$(TARGET) --help >/dev/null
+	printf 'help\nconfig\nexit\n' | timeout 10s ./$(TARGET) --config config/judgebox.conf >/dev/null
+
+CLI_TEST_SRC := tests/test_cli.cpp src/cli.cpp src/job.cpp src/job_queue.cpp src/job_status.cpp src/config.cpp src/limits.cpp src/watchdog.cpp
+$(BUILD_DIR)/test_cli: $(CLI_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(CLI_TEST_SRC) $(LDLIBS) -o $@

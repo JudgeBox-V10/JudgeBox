@@ -251,3 +251,12 @@ A validated configuration is passed to the daemon and its queue. A
 daemon-owned status registry records assignments separately from confirmed
 worker progress, validates final results, and exposes lifecycle queries.
 See [configuration and submission lifecycle](configuration-and-job-status.md).
+
+## TECH-24 terminal interface
+
+The single-owner terminal loop advances daemon events and reads commands
+using bounded poll/read operations. Command parsing and result presentation
+are independent of the worker implementation. The production adapter
+calls shared daemon admission, status, queue, worker and shutdown interfaces.
+See [CLI usage](cli-usage.md) for the diagnostic and integrated build modes
+and the remaining core integration requirements.
