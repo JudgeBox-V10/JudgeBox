@@ -8,4 +8,12 @@
 
 - [TECH-22 — Configuration and Submission Lifecycle](configuration-and-job-status.md)
 
+- [TECH-24 — Standalone Terminal Interface](cli-usage.md)
+
 - [TECH-23 — Submission Workspace Management](workspace-management.md)
+
+- [TECH-02 — Child-Process Execution Engine](execution-engine.md)
+
+- [TECH-05 — Persistent Worker Pool and IPC](worker-pool.md)
+
+- [TECH-06 — Core Integration and Process-Group Termination](core-integration.md)

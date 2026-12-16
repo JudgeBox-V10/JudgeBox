@@ -8,11 +8,11 @@ LDLIBS := -pthread
 TARGET := judgebox
 BUILD_DIR := build
 
-# Main application
-SRC := src/main.cpp
-
 # All source files for compilation checks
 ALL_SRC := $(wildcard src/*.cpp)
+
+# Link the complete OS core by default.
+SRC := $(ALL_SRC)
 
 OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SRC))
 ALL_OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(ALL_SRC))
@@ -186,6 +186,20 @@ $(BUILD_DIR)/test_job_status: tests/test_job_status.cpp src/job_status.cpp inclu
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_job_status.cpp src/job_status.cpp $(LDLIBS) -o $@
 
+# TECH-24 terminal command and result presentation tests
+.PHONY: test-cli
+test: test-cli
+
+test-cli: $(BUILD_DIR)/test_cli $(TARGET)
+	timeout 15s ./$(BUILD_DIR)/test_cli
+	./$(TARGET) --help >/dev/null
+	printf 'help\nconfig\nexit\n' | timeout 10s ./$(TARGET) --config config/judgebox.conf >/dev/null
+
+CLI_TEST_SRC := tests/test_cli.cpp src/cli.cpp src/job.cpp src/job_queue.cpp src/job_status.cpp src/config.cpp src/limits.cpp src/watchdog.cpp
+$(BUILD_DIR)/test_cli: $(CLI_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(CLI_TEST_SRC) $(LDLIBS) -o $@
+
 # TECH-23 workspace creation and cleanup tests
 .PHONY: test-workspace
 test: test-workspace
@@ -197,3 +211,45 @@ WORKSPACE_TEST_SRC := tests/test_workspace.cpp src/workspace.cpp src/compiler.cp
 $(BUILD_DIR)/test_workspace: $(WORKSPACE_TEST_SRC) $(wildcard include/*.hpp)
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(WORKSPACE_TEST_SRC) $(LDLIBS) -o $@
+
+# TECH-02 execution engine with shared TECH-08/09 I/O interfaces
+.PHONY: test-executor
+test: test-executor
+
+EXECUTOR_TEST_SRC := tests/test_executor.cpp src/executor.cpp src/pipes.cpp src/io_handler.cpp src/limits.cpp src/watchdog.cpp src/process_control.cpp src/process_status.cpp src/cleanup.cpp src/compiler.cpp src/workspace.cpp
+$(BUILD_DIR)/test_executor: $(EXECUTOR_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(EXECUTOR_TEST_SRC) $(LDLIBS) -o $@
+
+test-executor: $(BUILD_DIR)/test_executor
+	timeout 60s ./$(BUILD_DIR)/test_executor
+
+# TECH-05 persistent real worker evaluation and IPC integration
+.PHONY: test-worker-pool
+test: test-worker-pool
+
+WORKER_TEST_SRC := tests/test_worker_pool.cpp src/worker_pool.cpp src/worker_ipc.cpp src/dispatcher.cpp src/dispatcher_ipc.cpp src/job_queue.cpp src/job.cpp src/config.cpp src/compiler.cpp src/executor.cpp src/pipes.cpp src/io_handler.cpp src/limits.cpp src/watchdog.cpp src/process_control.cpp src/process_status.cpp src/cleanup.cpp src/workspace.cpp src/verdict.cpp src/comparator.cpp
+$(BUILD_DIR)/test_worker_pool: $(WORKER_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(WORKER_TEST_SRC) $(LDLIBS) -o $@
+
+test-worker-pool: $(BUILD_DIR)/test_worker_pool
+	timeout 120s ./$(BUILD_DIR)/test_worker_pool
+
+# TECH-06 real daemon, signal shutdown and process-group integration
+.PHONY: test-core-integration test-signal-handler
+test: test-core-integration test-signal-handler
+
+CORE_TEST_OBJ := $(filter-out $(BUILD_DIR)/main.o,$(ALL_OBJ))
+$(BUILD_DIR)/test_core_integration: tests/test_core_integration.cpp $(CORE_TEST_OBJ) $(wildcard include/*.hpp)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(CORE_TEST_OBJ) $(LDLIBS) -o $@
+
+test-core-integration: $(BUILD_DIR)/test_core_integration
+	timeout 90s ./$(BUILD_DIR)/test_core_integration
+
+$(BUILD_DIR)/test_signal_handler: tests/test_signal_handler.cpp src/signal_handler.cpp include/signal_handler.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_signal_handler.cpp src/signal_handler.cpp $(LDLIBS) -o $@
+
+test-signal-handler: $(BUILD_DIR)/test_signal_handler
+	./$(BUILD_DIR)/test_signal_handler
