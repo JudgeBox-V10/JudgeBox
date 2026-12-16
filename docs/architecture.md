@@ -61,7 +61,7 @@ Sprint 1 focuses on a standalone terminal-based judge. Backend, database and web
 | process_control | Process-group management and termination |
 | cleanup | Child reaping and descriptor cleanup |
 | job | [Submission validation and identification](job-validation.md) |
-| job_queue | FIFO submission queue |
+| job_queue | [FIFO submission queue](job-queue.md) |
 | worker_pool | Worker-process creation and lifecycle |
 | dispatcher | Assignment of jobs to available workers |
 | worker_ipc | Communication between daemon and workers |
