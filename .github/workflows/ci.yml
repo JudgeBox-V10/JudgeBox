@@ -46,7 +46,18 @@ jobs:
           fi
 
       - name: Run JudgeBox
-        run: timeout 10s ./judgebox
+        run: |
+          set +e
+          timeout 10s ./judgebox
+          status=$?
+          set -e
+
+          if [ "$status" -ne 124 ]; then
+            echo "JudgeBox exited unexpectedly with status $status"
+            exit 1
+          fi
+
+          echo "JudgeBox started and remained running for 10 seconds."
 
       - name: Run automated tests
         run: |
