@@ -8,8 +8,8 @@ LDLIBS := -pthread
 TARGET := judgebox
 BUILD_DIR := build
 
-# Main application
-SRC := src/main.cpp
+# Main application and required implementation modules
+SRC := $(wildcard src/*.cpp)
 
 # All source files for compilation checks
 ALL_SRC := $(wildcard src/*.cpp)
