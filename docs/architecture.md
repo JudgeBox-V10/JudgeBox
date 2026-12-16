@@ -60,8 +60,8 @@ Sprint 1 focuses on a standalone terminal-based judge. Backend, database and web
 | process_status | Interpretation of termination status |
 | process_control | Process-group management and termination |
 | cleanup | Child reaping and descriptor cleanup |
-| job | Submission validation and identification |
-| job_queue | FIFO submission queue |
+| job | [Submission validation and identification](job-validation.md) |
+| job_queue | [FIFO submission queue](job-queue.md) |
 | worker_pool | Worker-process creation and lifecycle |
 | dispatcher | Assignment of jobs to available workers |
 | worker_ipc | Communication between daemon and workers |
@@ -150,6 +150,9 @@ The following are proposed default settings:
 | Standard error capture limit | 64 KiB |
 | Compiler diagnostics limit | 64 KiB |
 | Watchdog interval | 10 milliseconds |
+| Maximum submission source size | 1 MiB |
+| Maximum test input size | 1 MiB |
+| Maximum expected output size | 1 MiB |
 
 Resource restrictions are applied inside the execution child before exec.
 
@@ -233,3 +236,27 @@ Sprint 1 must use controlled test programs only. Stronger execution isolation is
 Shared data structures, module interfaces, initial daemon architecture and the incremental build system have been established.
 
 The actual compilation engine, execution engine, worker pool, IPC protocol, resource enforcement and other module implementations are developed through their respective technical stories.
+
+## TECH-21 dispatcher
+
+The daemon-owned persistent dispatcher reserves idle workers, retains partially
+sent IPC frames, confirms FIFO removal after delivery, validates terminal
+results and releases active submission identifiers. See [worker dispatch](worker-dispatch.md)
+for the integration contract and remaining worker-pool/event-loop dependencies.
+
+## TECH-22 configuration and submission status
+
+The shared JudgeConfig and ResourceLimits types retain the default values.
+A validated configuration is passed to the daemon and its queue. A
+daemon-owned status registry records assignments separately from confirmed
+worker progress, validates final results, and exposes lifecycle queries.
+See [configuration and submission lifecycle](configuration-and-job-status.md).
+
+## TECH-24 terminal interface
+
+The single-owner terminal loop advances daemon events and reads commands
+using bounded poll/read operations. Command parsing and result presentation
+are independent of the worker implementation. The production adapter
+calls shared daemon admission, status, queue, worker and shutdown interfaces.
+See [CLI usage](cli-usage.md) for the diagnostic and integrated build modes
+and the remaining core integration requirements.

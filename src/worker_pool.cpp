@@ -1,372 +1,317 @@
 #include "worker_pool.hpp"
+#include "compiler.hpp"
+#include "executor.hpp"
+#include "config.hpp"
+#include "job.hpp"
+#include "verdict.hpp"
+#include "watchdog.hpp"
+#include "workspace.hpp"
+#include "io_handler.hpp"
 
-#include <unistd.h>
-#include <sys/wait.h>
-#include <fcntl.h>
-#include <signal.h>
+#include <algorithm>
 #include <cerrno>
+#include <csignal>
 #include <cstring>
+#include <cstdlib>
+#include <climits>
+#include <dirent.h>
+#include <fcntl.h>
+#include <fstream>
 #include <poll.h>
-#include <chrono>
-#include <thread>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 namespace judgebox {
-
-    // Close a descriptor and mark it unavailable.
-    static void closeFd(int& fd)
-    {
-        if (fd >= 0) {
-            close(fd);
-            fd = -1;
+namespace {
+void closeFd(int& fd) {
+    if (fd >= 0) { int old=fd;fd=-1;::close(old); }
+}
+void closeWorkerFds(WorkerInfo& w) { closeFd(w.jobWriteFd);closeFd(w.resultReadFd); }
+bool fail(std::string& error,const char* context,int code=errno) {
+    error=std::string(context)+": "+std::strerror(code);return false;
+}
+struct Pipe {
+    int fd[2]{-1,-1};
+    ~Pipe(){closeFd(fd[0]);closeFd(fd[1]);}
+    bool open(std::string& error) {
+        if(::pipe2(fd,O_CLOEXEC|O_NONBLOCK)<0) return fail(error,"worker pipe");
+        for(int& f:fd) if(f<3) {
+            int replacement=::fcntl(f,F_DUPFD_CLOEXEC,3);
+            if(replacement<0) return fail(error,"worker pipe descriptor");
+            closeFd(f);f=replacement;
         }
-    }
-
-    static void closeWorkerFds(WorkerInfo& worker)
-    {
-        closeFd(worker.jobWriteFd);
-        closeFd(worker.resultReadFd);
-    }
-
-    // Temporary worker loop.
-    // Full job processing will be integrated with TECH-10.
-    static void workerLoop(int jobFd, int resultFd)
-    {
-        struct pollfd descriptor {};
-
-        descriptor.fd = jobFd;
-        descriptor.events = POLLIN;
-
-        while (true) {
-
-            int ready = poll(&descriptor, 1, -1);
-
-            if (ready == -1) {
-
-                if (errno == EINTR)
-                    continue;
-
-                break;
-            }
-
-            if (descriptor.revents & POLLIN) {
-
-                // IPC implementation is not available yet.
-                // Reject unexpected data rather than discard jobs.
-                close(jobFd);
-                close(resultFd);
-                _exit(2);
-            }
-
-            if (descriptor.revents &
-                (POLLHUP | POLLERR | POLLNVAL))
-                break;
-        }
-
-        close(jobFd);
-        close(resultFd);
-
-        _exit(0);
-    }
-
-    bool WorkerPool::start(
-        const JudgeConfig& config,
-        std::string& errorMessage)
-    {
-        errorMessage.clear();
-
-        if (!workers.empty()) {
-            errorMessage = "Worker pool already initialized";
-            return false;
-        }
-
-        if (config.workerCount < 1 ||
-            config.workerCount > 8) {
-
-            errorMessage = "Worker count must be between 1 and 8";
-            return false;
-        }
-
-        workers.reserve(config.workerCount);
-
-        auto startupFailure = [&](const std::string& message) {
-
-            errorMessage = message;
-
-            std::string cleanupError;
-
-            if (!shutdown(cleanupError))
-                errorMessage += "; " + cleanupError;
-
-            return false;
-        };
-
-        for (int i = 0; i < config.workerCount; i++) {
-
-            int jobPipe[2] = {-1, -1};
-            int resultPipe[2] = {-1, -1};
-
-            // Daemon -> worker
-            if (pipe2(jobPipe, O_CLOEXEC) == -1) {
-
-                return startupFailure(
-                    std::string("Job pipe: ") +
-                    std::strerror(errno)
-                );
-            }
-
-            // Worker -> daemon
-            if (pipe2(resultPipe, O_CLOEXEC) == -1) {
-
-                std::string message = std::strerror(errno);
-
-                closeFd(jobPipe[0]);
-                closeFd(jobPipe[1]);
-
-                return startupFailure(message);
-            }
-
-            pid_t pid = fork();
-
-            if (pid == -1) {
-
-                std::string message = std::strerror(errno);
-
-                closeFd(jobPipe[0]);
-                closeFd(jobPipe[1]);
-                closeFd(resultPipe[0]);
-                closeFd(resultPipe[1]);
-
-                return startupFailure(message);
-            }
-
-            if (pid == 0) {
-
-                // Close descriptors inherited from
-                // previously created workers.
-                for (auto& worker : workers)
-                    closeWorkerFds(worker);
-
-                // Close daemon-owned pipe ends.
-                closeFd(jobPipe[1]);
-                closeFd(resultPipe[0]);
-
-                workerLoop(
-                    jobPipe[0],
-                    resultPipe[1]
-                );
-
-                _exit(1);
-            }
-
-            // Daemon closes worker-owned pipe ends.
-            closeFd(jobPipe[0]);
-            closeFd(resultPipe[1]);
-
-            WorkerInfo worker;
-
-            worker.id = i + 1;
-            worker.pid = pid;
-            worker.status = WorkerStatus::IDLE;
-
-            worker.jobWriteFd = jobPipe[1];
-            worker.resultReadFd = resultPipe[0];
-
-            workers.push_back(worker);
-        }
-
         return true;
     }
-
-    WorkerInfo* WorkerPool::findIdleWorker()
-    {
-        for (auto& worker : workers) {
-
-            if (worker.status == WorkerStatus::IDLE)
-                return &worker;
+    int take(int i){int v=fd[i];fd[i]=-1;return v;}
+};
+bool waitReady(int fd,short event) {
+    pollfd p{fd,event,0};
+    int n;
+    do{n=::poll(&p,1,-1);}while(n<0&&errno==EINTR);
+    return n>0 && !(p.revents&POLLNVAL);
+}
+bool closeInherited(int job,int result,int startup) {
+    int keep[]{job,result,startup};std::sort(keep,keep+3);
+#ifdef SYS_close_range
+    unsigned lower=3;
+    bool ok=true;
+    for(int f:keep) {
+        if(lower<static_cast<unsigned>(f) &&
+           ::syscall(SYS_close_range,lower,static_cast<unsigned>(f)-1,0U)<0) ok=false;
+        lower=static_cast<unsigned>(f)+1;
+    }
+    if(::syscall(SYS_close_range,lower,~0U,0U)<0) ok=false;
+    if(ok)return true;
+#endif
+    DIR* dir=::opendir("/proc/self/fd");
+    if(!dir)return false;
+    const int own=::dirfd(dir);bool success=true;
+    for(;;) {
+        errno=0;auto* e=::readdir(dir);
+        if(!e){if(errno) success=false;break;}
+        char* end=nullptr;long fd=std::strtol(e->d_name,&end,10);
+        if(*end=='\0'&&fd>=3&&fd<=INT_MAX&&fd!=own&&fd!=job&&fd!=result&&fd!=startup)
+            if(::close(static_cast<int>(fd))<0&&errno!=EBADF&&errno!=EINTR)success=false;
+    }
+    return ::closedir(dir)==0&&success;
+}
+// Workers are subreapers. Each evaluates only one job, so any remaining
+// direct/adopted child belongs to this evaluation. Observe non-consumingly and
+// reap each specific PID through TECH-16; never reap another worker's child.
+bool finishChildren(std::string& error) {
+    auto start=WatchdogClock::now();
+    for(;;) {
+        siginfo_t info{};
+        int rc;
+        do {rc=::waitid(P_ALL,0,&info,WEXITED|WNOHANG|WNOWAIT);}while(rc<0&&errno==EINTR);
+        if(rc<0) {
+            if(errno==ECHILD)return true;
+            return fail(error,"inspect evaluation children");
         }
-
-        return nullptr;
-    }
-
-    WorkerInfo* WorkerPool::findWorker(int workerId)
-    {
-        for (auto& worker : workers) {
-
-            if (worker.id == workerId)
-                return &worker;
+        if(info.si_pid>0) {
+            ManagedChild child(info.si_pid);
+            auto status=reap_child(child,ReapMode::NonBlocking);
+            if(status.status!=ReapStatus::Reaped) return fail(error,"reap evaluation descendant",status.error_number);
+        } else {
+            // Live adopted descendants: IDs remain reserved until we reap them.
+            std::ifstream list("/proc/self/task/"+std::to_string(::getpid())+"/children");
+            if(!list){error="Cannot inspect evaluation descendants.";return false;}
+            pid_t pid;
+            while(list>>pid) if(pid>1 && ::kill(pid,SIGKILL)<0 && errno!=ESRCH)
+                return fail(error,"terminate evaluation descendant");
+            ::poll(nullptr,0,5);
         }
-
-        return nullptr;
+        if(hasTimedOut(start,2000)){error="Evaluation descendants did not terminate.";return false;}
     }
-
-    const std::vector<WorkerInfo>&
-    WorkerPool::getWorkers() const
-    {
-        return workers;
-    }
-
-    bool WorkerPool::checkWorkers(
-        std::string& errorMessage)
-    {
-        errorMessage.clear();
-
-        bool healthy = true;
-
-        for (auto& worker : workers) {
-
-            if (worker.pid <= 0)
-                continue;
-
-            int status = 0;
-            pid_t result;
-
-            do {
-                result = waitpid(
-                    worker.pid,
-                    &status,
-                    WNOHANG
-                );
-            } while (result == -1 && errno == EINTR);
-
-            if (result == 0)
-                continue;
-
-            if (result == worker.pid ||
-                (result == -1 && errno == ECHILD)) {
-
-                worker.status = WorkerStatus::STOPPED;
-                worker.pid = -1;
-
-                closeWorkerFds(worker);
-
-                // Preserve currentJobId so the daemon
-                // can resolve any interrupted job.
-
-                errorMessage +=
-                    "Worker " +
-                    std::to_string(worker.id) +
-                    " stopped; ";
-
-                healthy = false;
-            }
-            else if (result == -1) {
-
-                errorMessage +=
-                    std::string("waitpid: ") +
-                    std::strerror(errno) + "; ";
-
-                healthy = false;
-            }
+}
+void internal(EvaluationResult& r,const std::string& message) {
+    r.verdict=Verdict::IE;r.status=JobStatus::FAILED;r.message=message;
+}
+EvaluationResult evaluate(Job job,int id,const JudgeConfig& config,bool& reusable) {
+    EvaluationResult r;r.jobId=job.id;r.workerId=id;
+    const auto start=WatchdogClock::now();
+    std::string error;
+    bool workspace=false;
+    const bool suppliedWorkspace=!job.workspacePath.empty();
+    try {
+        if(job.status!=JobStatus::QUEUED || !job.workspacePath.empty() || !validateJob(job,config,error)) {
+            internal(r,error.empty()?"Invalid job or caller-supplied workspace.":error);
+        } else if(!initializeWorkspace(job,config,error)) {
+            internal(r,"Workspace setup: "+error);
+        } else {
+            workspace=true;
+            r.compilation=compile(job,config);
+            if(r.compilation.status==CompilationStatus::SUCCESS)
+                r.execution=execute(job,r.compilation,config);
+            r.verdict=generateVerdict(job,r.compilation,r.execution);
+            r.status=r.verdict==Verdict::IE?JobStatus::FAILED:JobStatus::COMPLETED;
+            if(r.verdict==Verdict::IE)
+                r.message=!r.compilation.errorMessage.empty()?r.compilation.errorMessage:r.execution.errorMessage;
         }
-
-        return healthy;
+    } catch(const std::exception& e) {internal(r,std::string("Evaluation exception: ")+e.what());}
+    // Also handle partial workspace creation where rollback reported failure.
+    workspace=workspace||(!suppliedWorkspace&&!job.workspacePath.empty());
+    if(!finishChildren(error)) {
+        internal(r,"Evaluation cleanup: "+error);reusable=false;
+    } else if(workspace && !removeWorkspace(job,config,WorkspaceProcessState::AllProcessesTerminated,error)) {
+        internal(r,"Workspace cleanup: "+error);reusable=false;
     }
-
-    bool WorkerPool::shutdown(
-        std::string& errorMessage)
-    {
-        errorMessage.clear();
-
-        bool success = true;
-
-        // Closing the job pipe signals EOF to workers.
-        for (auto& worker : workers)
-            closeFd(worker.jobWriteFd);
-
-        for (auto& worker : workers) {
-
-            if (worker.pid <= 0) {
-                closeWorkerFds(worker);
-                continue;
-            }
-
-            auto start =
-                std::chrono::steady_clock::now();
-
-            int status = 0;
-            bool finished = false;
-
-            // Allow graceful termination for one second.
-            while (true) {
-
-                pid_t result = waitpid(
-                    worker.pid,
-                    &status,
-                    WNOHANG
-                );
-
-                if (result == worker.pid ||
-                    (result == -1 && errno == ECHILD)) {
-
-                    finished = true;
-                    break;
-                }
-
-                if (result == -1 && errno != EINTR)
-                    break;
-
-                if (std::chrono::steady_clock::now() -
-                    start >= std::chrono::seconds(1))
-                    break;
-
-                std::this_thread::sleep_for(
-                    std::chrono::milliseconds(10)
-                );
-            }
-
-            // Force termination if graceful shutdown fails.
-            if (!finished) {
-
-                if (kill(worker.pid, SIGKILL) == -1 &&
-                    errno != ESRCH) {
-
-                    errorMessage +=
-                        "Worker termination failed; ";
-
-                    success = false;
-                    continue;
-                }
-
-                pid_t result;
-
-                do {
-                    result = waitpid(
-                        worker.pid,
-                        &status,
-                        0
-                    );
-                } while (result == -1 && errno == EINTR);
-
-                finished =
-                    result == worker.pid ||
-                    (result == -1 && errno == ECHILD);
-            }
-
-            if (!finished) {
-
-                errorMessage +=
-                    "Worker reaping failed; ";
-
-                success = false;
-                continue;
-            }
-
-            worker.pid = -1;
-            worker.status = WorkerStatus::STOPPED;
-
-            closeWorkerFds(worker);
+    r.totalTimeMs=elapsedMilliseconds(start);
+    return r;
+}
+bool sendResult(int fd,EvaluationResult result,const JudgeConfig& config) {
+    IPCBuffer buffer;buffer.maxFrameBytes=config.maxIpcMessageBytes;
+    IPCMessage message{MessageType::RESULT,{}};
+    std::string error;
+    if(!serializeResult(result,message.payload,error)||!encodeMessage(message,buffer,error)) {
+        // Never silently drop an oversized result or claim a successful verdict.
+        EvaluationResult smaller;smaller.jobId=result.jobId;smaller.workerId=result.workerId;
+        internal(smaller,"Evaluation result exceeds the configured IPC limit.");
+        if(!serializeResult(smaller,message.payload,error)||!encodeMessage(message,buffer,error))return false;
+    }
+    for(;;) {
+        auto status=sendMessage(fd,buffer,error);
+        if(status==IPCStatus::SUCCESS)return true;
+        if(status!=IPCStatus::WOULD_BLOCK||!waitReady(fd,POLLOUT))return false;
+    }
+}
+[[noreturn]] void workerLoop(int id,int jobFd,int resultFd,int startupFd,const JudgeConfig& config) {
+    struct sigaction action{};action.sa_handler=SIG_DFL;sigemptyset(&action.sa_mask);
+    sigset_t mask;sigemptyset(&mask);
+    bool ready=closeInherited(jobFd,resultFd,startupFd) &&
+               ::sigaction(SIGCHLD,&action,nullptr)==0 &&
+               ::sigprocmask(SIG_SETMASK,&mask,nullptr)==0 &&
+               ::prctl(PR_SET_CHILD_SUBREAPER,1)==0;
+    // Startup acknowledgement means the worker can safely receive jobs.
+    char marker=ready?'R':'E';ssize_t n;
+    do{n=::write(startupFd,&marker,1);}while(n<0&&errno==EINTR);
+    closeFd(startupFd);
+    if(!ready||n!=1)_exit(2);
+    IPCBuffer input;input.maxFrameBytes=config.maxIpcMessageBytes;
+    std::string error;
+    for(;;) {
+        IPCMessage frame;
+        auto status=receiveMessage(jobFd,input,frame,error);
+        if(status==IPCStatus::WOULD_BLOCK) {
+            if(!waitReady(jobFd,POLLIN))_exit(3);
+            continue;
         }
-
-        if (success)
-            workers.clear();
-
-        return success;
+        if(status==IPCStatus::CLOSED)break;
+        if(status!=IPCStatus::SUCCESS)_exit(3);
+        if(frame.type==MessageType::SHUTDOWN && frame.payload.empty())break;
+        Job job;
+        if(frame.type!=MessageType::JOB||!deserializeJob(frame.payload,job,error)||job.id.empty())_exit(3);
+        bool reusable=true;
+        auto result=evaluate(std::move(job),id,config,reusable);
+        if(!sendResult(resultFd,std::move(result),config))_exit(4);
+        if(!reusable)_exit(5);
     }
+    closeFd(jobFd);closeFd(resultFd);_exit(0);
+}
+}
 
-    WorkerPool::~WorkerPool()
-    {
-        std::string error;
-        shutdown(error);
+bool WorkerPool::start(const JudgeConfig& config,std::string& error) {
+    error.clear();
+    if(!workers.empty()){error="Worker pool already initialized.";return false;}
+    if(!validateConfig(config,error))return false;
+    struct sigaction childAction{};
+    if(::sigaction(SIGCHLD,nullptr,&childAction)<0)return fail(error,"inspect SIGCHLD");
+    if(childAction.sa_handler==SIG_IGN||(childAction.sa_flags&SA_NOCLDWAIT)){
+        error="Daemon must allow explicit worker reaping.";return false;
     }
+    closing=false;
+    workers.reserve(config.workerCount);children.reserve(config.workerCount);incoming.reserve(config.workerCount);
+    auto startupFailure=[&](const std::string& message){
+        std::string cleanup;shutdown(cleanup);
+        error=message;if(!cleanup.empty())error+="; "+cleanup;return false;
+    };
+    for(int i=0;i<config.workerCount;++i) {
+        Pipe jobs,results,ready;
+        if(!jobs.open(error)||!results.open(error)||!ready.open(error))return startupFailure(error);
+        auto record=std::make_unique<ManagedChild>(-1); // allocate before fork
+        IPCBuffer buffer;buffer.maxFrameBytes=config.maxIpcMessageBytes;
+        auto pid=::fork();
+        if(pid<0){fail(error,"fork worker");return startupFailure(error);}
+        if(pid==0)workerLoop(i+1,jobs.fd[0],results.fd[1],ready.fd[1],config);
+        closeFd(jobs.fd[0]);closeFd(results.fd[1]);closeFd(ready.fd[1]);
+        WorkerInfo w;w.id=i+1;w.pid=pid;w.status=WorkerStatus::IDLE;
+        w.jobWriteFd=jobs.take(1);w.resultReadFd=results.take(0);
+        record->pid=pid;workers.push_back(w);children.push_back(std::move(record));incoming.push_back(std::move(buffer));
+        pollfd p{ready.fd[0],POLLIN,0};auto start=WatchdogClock::now();int n;
+        do{n=::poll(&p,1,100);}while((n==0||(n<0&&errno==EINTR))&&!hasTimedOut(start,2000));
+        char marker=0;
+        if(n<=0||::read(ready.fd[0],&marker,1)!=1||marker!='R')
+            return startupFailure("Worker initialization acknowledgement failed.");
+    }
+    return true;
+}
+WorkerInfo* WorkerPool::findIdleWorker() {
+    if(closing)return nullptr;
+    for(auto& w:workers)if(w.pid>0&&w.status==WorkerStatus::IDLE&&!w.currentJobId)return &w;
+    return nullptr;
+}
+WorkerInfo* WorkerPool::findWorker(int id) {
+    for(auto& w:workers)if(w.id==id)return &w;
+    return nullptr;
+}
+const std::vector<WorkerInfo>& WorkerPool::getWorkers()const{return workers;}
 
+IPCStatus WorkerPool::receiveResult(int id,EvaluationResult& result,std::string& error) {
+    error.clear();auto* w=findWorker(id);
+    if(!w){error="Unknown worker.";return IPCStatus::ERROR;}
+    if(w->resultReadFd<0)return IPCStatus::CLOSED;
+    auto index=static_cast<std::size_t>(w-workers.data());IPCMessage frame;
+    auto status=receiveMessage(w->resultReadFd,incoming[index],frame,error);
+    if(status==IPCStatus::CLOSED||status==IPCStatus::ERROR)closeFd(w->resultReadFd);
+    if(status!=IPCStatus::SUCCESS)return status;
+    if(frame.type!=MessageType::RESULT||!deserializeResult(frame.payload,result,error)||
+       result.workerId!=w->id||result.jobId.empty()||
+       (result.status!=JobStatus::COMPLETED&&result.status!=JobStatus::FAILED)||result.verdict==Verdict::PENDING) {
+        error="Invalid worker result frame.";closeFd(w->resultReadFd);return IPCStatus::ERROR;
+    }
+    return IPCStatus::SUCCESS;
+}
+bool WorkerPool::checkWorkers(std::string& error) {
+    error.clear();bool healthy=true;
+    for(std::size_t i=0;i<workers.size();++i) {
+        auto& w=workers[i];if(w.pid<=0)continue;
+        auto result=reap_child(*children[i],ReapMode::NonBlocking);
+        if(result.status==ReapStatus::StillRunning)continue;
+        if(result.status==ReapStatus::Reaped||result.status==ReapStatus::AlreadyReaped||result.status==ReapStatus::NoChild) {
+            w.pid=-1;w.status=WorkerStatus::STOPPED;closeFd(w.jobWriteFd);
+            // Retain the result read end: a final result can remain buffered.
+            // The daemon resolves the preserved currentJobId.
+            error+="Worker "+std::to_string(w.id)+" stopped; ";
+        } else error+="Worker reaping failed: "+std::string(std::strerror(result.error_number))+"; ";
+        healthy=false;
+    }
+    return healthy;
+}
+bool WorkerPool::shutdown(std::string& error){return shutdown(error,30000);}
+bool WorkerPool::shutdown(std::string& error,std::uint64_t timeoutMs) {
+    error.clear();closing=true;bool channelError=false;
+    for(auto& w:workers)closeFd(w.jobWriteFd);
+    auto start=WatchdogClock::now();
+    for(;;) {
+        std::vector<pollfd> fds;
+        bool active=false;
+        for(auto& w:workers) {
+            if(w.pid>0)active=true;
+            if(w.resultReadFd>=0)fds.push_back({w.resultReadFd,POLLIN,0});
+        }
+        if(!active&&fds.empty()) {
+            for(auto& w:workers)closeWorkerFds(w);
+            workers.clear();children.clear();incoming.clear();
+            return !channelError;
+        }
+        if(hasTimedOut(start,timeoutMs)) {
+            error+="Shutdown deadline reached; live workers retained for safe retry.";
+            return false;
+        }
+        auto elapsed=elapsedMilliseconds(start);
+        auto remaining=timeoutMs>elapsed?timeoutMs-elapsed:0;
+        int n=::poll(fds.data(),fds.size(),static_cast<int>(std::min<std::uint64_t>(remaining,10)));
+        if(n<0&&errno!=EINTR)return fail(error,"poll during worker shutdown");
+        for(auto& w:workers)if(w.resultReadFd>=0) {
+            EvaluationResult r;std::string detail;
+            auto status=receiveResult(w.id,r,detail);
+            if(status==IPCStatus::SUCCESS)shutdownResults.push_back(std::move(r));
+            else if(status==IPCStatus::ERROR){channelError=true;error+=detail+"; ";}
+        }
+        std::string ignored;checkWorkers(ignored);
+    }
+}
+std::vector<EvaluationResult> WorkerPool::takeShutdownResults() {
+    auto results=std::move(shutdownResults);shutdownResults.clear();return results;
+}
+WorkerPool::~WorkerPool() {
+    std::string error;
+    if(!shutdown(error)) {
+        // Do not SIGKILL a worker while its separate evaluation group is live.
+        // Closing result channels allows bounded evaluations to finish/exit.
+        for(auto& w:workers)closeWorkerFds(w);
+    }
+}
 }

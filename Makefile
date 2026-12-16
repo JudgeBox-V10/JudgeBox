@@ -1,31 +1,47 @@
 CXX := g++
 
 CXXFLAGS := -std=c++17 -Wall -Wextra -g -pthread
-
 CPPFLAGS := -Iinclude
-
 DEPFLAGS := -MMD -MP
-
 LDLIBS := -pthread
 
 TARGET := judgebox
-
 BUILD_DIR := build
 
-# Temporary architecture-stage executable
-SRC := src/main.cpp
-
-# All modules for compilation checks
+# All source files for compilation checks
 ALL_SRC := $(wildcard src/*.cpp)
 
+# Standalone terminal and validation modules can link before the worker
+# core is complete. Once TECH-02/05/06/10/23 are integrated, opt in to the
+# full daemon build with make clean && make INTEGRATED_CORE=1.
+INTEGRATED_CORE ?= 0
+ifeq ($(INTEGRATED_CORE),1)
+SRC := $(ALL_SRC)
+CPPFLAGS += -DJUDGEBOX_INTEGRATED_CORE
+else
+SRC := src/main.cpp src/cli.cpp src/job.cpp src/job_status.cpp src/config.cpp src/limits.cpp src/watchdog.cpp
+endif
+
 OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SRC))
-
 ALL_OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(ALL_SRC))
-
 DEPS := $(ALL_OBJ:.o=.d)
 
-.PHONY: all run clean check rebuild
+# Test executables
+COMPILER_TEST := $(BUILD_DIR)/compiler_test
+PROCESS_STATUS_TEST := $(BUILD_DIR)/test_process_status
+WATCHDOG_TEST := $(BUILD_DIR)/test_watchdog
+TIMEOUT_TEST := $(BUILD_DIR)/test_timeout
+LIMITS_TEST := $(BUILD_DIR)/test_limits
+COMPARATOR_TEST := $(BUILD_DIR)/test_comparator
 
+COMPILER_TEST_SRC := tests/compiler_test.cpp src/compiler.cpp
+
+.PHONY: all run clean check rebuild test \
+        test-compiler test-process-status \
+        test-watchdog test-timeout test-limits \
+        test-comparator
+
+# Build main application
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
@@ -35,12 +51,66 @@ $(BUILD_DIR)/%.o: src/%.cpp
 	mkdir -p $(dir $@)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
+# Compile all OS core modules
 check: $(ALL_OBJ)
 	@echo "All source files compiled successfully."
 
 run: $(TARGET)
 	./$(TARGET)
 
+# Run all test suites
+test: test-compiler test-process-status test-watchdog \
+      test-timeout test-limits test-comparator test-verdict
+	@echo "All test suites passed successfully."
+
+# US-05 automatic compilation tests
+test-compiler: $(COMPILER_TEST)
+	timeout 180s ./$(COMPILER_TEST)
+$(COMPILER_TEST): $(COMPILER_TEST_SRC) include/compiler.hpp include/types.hpp include/workspace.hpp include/cleanup.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(COMPILER_TEST_SRC) $(LDLIBS) -o $@
+
+# TECH-13 process status tests
+test-process-status: $(PROCESS_STATUS_TEST)
+	./$(PROCESS_STATUS_TEST)
+
+$(PROCESS_STATUS_TEST): tests/test_process_status.cpp src/process_status.cpp include/process_status.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_process_status.cpp src/process_status.cpp $(LDLIBS) -o $@
+
+# TECH-03 watchdog tests
+test-watchdog: $(WATCHDOG_TEST)
+	timeout 15s ./$(WATCHDOG_TEST)
+
+$(WATCHDOG_TEST): tests/test_watchdog.cpp src/watchdog.cpp include/watchdog.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_watchdog.cpp src/watchdog.cpp $(LDLIBS) -o $@
+
+# TECH-03 timeout tests
+test-timeout: $(TIMEOUT_TEST)
+	timeout 15s ./$(TIMEOUT_TEST)
+
+$(TIMEOUT_TEST): tests/test_timeout.cpp src/watchdog.cpp src/process_control.cpp include/watchdog.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_timeout.cpp src/watchdog.cpp src/process_control.cpp $(LDLIBS) -o $@
+
+# TECH-04 resource limit tests
+test-limits: $(LIMITS_TEST)
+	timeout 15s ./$(LIMITS_TEST)
+
+$(LIMITS_TEST): tests/test_limits.cpp src/limits.cpp src/watchdog.cpp include/limits.hpp include/watchdog.hpp include/types.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_limits.cpp src/limits.cpp src/watchdog.cpp $(LDLIBS) -o $@
+
+# TECH-14 output comparator tests
+test-comparator: $(COMPARATOR_TEST)
+	./$(COMPARATOR_TEST)
+
+$(COMPARATOR_TEST): tests/test_comparator.cpp src/comparator.cpp include/comparator.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_comparator.cpp src/comparator.cpp $(LDLIBS) -o $@
+
+# Cleanup
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET)
 
@@ -50,11 +120,126 @@ rebuild:
 
 -include $(DEPS)
 
-.PHONY: test
+# TECH-15 verdict generation tests
+.PHONY: test-verdict
 
-test: $(BUILD_DIR)/test_process_status
-	./$(BUILD_DIR)/test_process_status
+test: test-verdict
 
-$(BUILD_DIR)/test_process_status: tests/test_process_status.cpp src/process_status.cpp include/process_status.hpp
+test-verdict: $(BUILD_DIR)/test_verdict
+	./$(BUILD_DIR)/test_verdict
+
+$(BUILD_DIR)/test_verdict: tests/test_verdict.cpp src/verdict.cpp src/comparator.cpp include/verdict.hpp include/comparator.hpp include/types.hpp
 	mkdir -p $(BUILD_DIR)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_process_status.cpp src/process_status.cpp $(LDLIBS) -o $@
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_verdict.cpp src/verdict.cpp src/comparator.cpp $(LDLIBS) -o $@
+
+
+# TECH-18 regression tests
+.PHONY: test-regression
+
+test: test-regression
+
+test-regression:
+	bash tests/run_tests.sh
+
+# TECH-19 submission job tests
+.PHONY: test-job
+test: test-job
+
+test-job: $(BUILD_DIR)/test_job
+	timeout 15s ./$(BUILD_DIR)/test_job
+
+$(BUILD_DIR)/test_job: tests/test_job.cpp src/job.cpp src/limits.cpp src/watchdog.cpp include/job.hpp include/types.hpp include/limits.hpp include/watchdog.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_job.cpp src/job.cpp src/limits.cpp src/watchdog.cpp $(LDLIBS) -o $@
+
+# TECH-20 FIFO submission queue tests
+.PHONY: test-job-queue
+test: test-job-queue
+
+test-job-queue: $(BUILD_DIR)/test_job_queue
+	timeout 15s ./$(BUILD_DIR)/test_job_queue
+
+$(BUILD_DIR)/test_job_queue: tests/test_job_queue.cpp src/job_queue.cpp src/job.cpp src/limits.cpp src/watchdog.cpp include/job_queue.hpp include/job.hpp include/types.hpp include/limits.hpp include/watchdog.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_job_queue.cpp src/job_queue.cpp src/job.cpp src/limits.cpp src/watchdog.cpp $(LDLIBS) -o $@
+
+# TECH-21 worker availability and FIFO dispatch tests
+.PHONY: test-dispatcher
+test: test-dispatcher
+
+test-dispatcher: $(BUILD_DIR)/test_dispatcher
+	timeout 15s ./$(BUILD_DIR)/test_dispatcher
+
+DISPATCHER_TEST_SRC := tests/test_dispatcher.cpp src/dispatcher.cpp src/job_queue.cpp src/job.cpp src/limits.cpp src/watchdog.cpp
+$(BUILD_DIR)/test_dispatcher: $(DISPATCHER_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(DISPATCHER_TEST_SRC) $(LDLIBS) -o $@
+
+# TECH-22 configuration and submission lifecycle tests
+.PHONY: test-config test-job-status
+test: test-config test-job-status
+
+test-config: $(BUILD_DIR)/test_config
+	timeout 15s ./$(BUILD_DIR)/test_config
+
+CONFIG_TEST_SRC := tests/test_config.cpp src/config.cpp src/job.cpp src/limits.cpp src/watchdog.cpp
+$(BUILD_DIR)/test_config: $(CONFIG_TEST_SRC) $(wildcard include/*.hpp) config/judgebox.conf
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(CONFIG_TEST_SRC) $(LDLIBS) -o $@
+
+test-job-status: $(BUILD_DIR)/test_job_status
+	timeout 15s ./$(BUILD_DIR)/test_job_status
+
+$(BUILD_DIR)/test_job_status: tests/test_job_status.cpp src/job_status.cpp include/job_status.hpp include/types.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_job_status.cpp src/job_status.cpp $(LDLIBS) -o $@
+
+# TECH-24 terminal command and result presentation tests
+.PHONY: test-cli
+test: test-cli
+
+test-cli: $(BUILD_DIR)/test_cli $(TARGET)
+	timeout 15s ./$(BUILD_DIR)/test_cli
+	./$(TARGET) --help >/dev/null
+	printf 'help\nconfig\nexit\n' | timeout 10s ./$(TARGET) --config config/judgebox.conf >/dev/null
+
+CLI_TEST_SRC := tests/test_cli.cpp src/cli.cpp src/job.cpp src/job_queue.cpp src/job_status.cpp src/config.cpp src/limits.cpp src/watchdog.cpp
+$(BUILD_DIR)/test_cli: $(CLI_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(CLI_TEST_SRC) $(LDLIBS) -o $@
+
+# TECH-23 workspace creation and cleanup tests
+.PHONY: test-workspace
+test: test-workspace
+
+test-workspace: $(BUILD_DIR)/test_workspace
+	timeout 30s ./$(BUILD_DIR)/test_workspace
+
+WORKSPACE_TEST_SRC := tests/test_workspace.cpp src/workspace.cpp src/compiler.cpp src/cleanup.cpp src/job.cpp src/limits.cpp src/watchdog.cpp
+$(BUILD_DIR)/test_workspace: $(WORKSPACE_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(WORKSPACE_TEST_SRC) $(LDLIBS) -o $@
+
+# TECH-02 execution engine with shared TECH-08/09 I/O interfaces
+.PHONY: test-executor
+test: test-executor
+
+EXECUTOR_TEST_SRC := tests/test_executor.cpp src/executor.cpp src/pipes.cpp src/io_handler.cpp src/limits.cpp src/watchdog.cpp src/process_control.cpp src/process_status.cpp src/cleanup.cpp src/compiler.cpp src/workspace.cpp
+$(BUILD_DIR)/test_executor: $(EXECUTOR_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(EXECUTOR_TEST_SRC) $(LDLIBS) -o $@
+
+test-executor: $(BUILD_DIR)/test_executor
+	timeout 60s ./$(BUILD_DIR)/test_executor
+
+# TECH-05 persistent real worker evaluation and IPC integration
+.PHONY: test-worker-pool
+test: test-worker-pool
+
+WORKER_TEST_SRC := tests/test_worker_pool.cpp src/worker_pool.cpp src/worker_ipc.cpp src/dispatcher.cpp src/dispatcher_ipc.cpp src/job_queue.cpp src/job.cpp src/config.cpp src/compiler.cpp src/executor.cpp src/pipes.cpp src/io_handler.cpp src/limits.cpp src/watchdog.cpp src/process_control.cpp src/process_status.cpp src/cleanup.cpp src/workspace.cpp src/verdict.cpp src/comparator.cpp
+$(BUILD_DIR)/test_worker_pool: $(WORKER_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(WORKER_TEST_SRC) $(LDLIBS) -o $@
+
+test-worker-pool: $(BUILD_DIR)/test_worker_pool
+	timeout 120s ./$(BUILD_DIR)/test_worker_pool

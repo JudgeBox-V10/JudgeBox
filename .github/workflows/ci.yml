@@ -59,7 +59,9 @@ jobs:
       - name: Build Docker image
         run: |
           if [ -f Dockerfile ]; then
-            docker build -t judgebox-core:ci .
+            docker build \
+              --build-arg BASE_IMAGE=public.ecr.aws/docker/library/ubuntu:24.04 \
+              -t judgebox-core:ci .
           else
             echo "Dockerfile not available. Skipping Docker build."
           fi
