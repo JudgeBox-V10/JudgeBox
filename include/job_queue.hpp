@@ -49,12 +49,6 @@ public:
         return job;
     }
 
-    const Job* front() const {
-        // Do not use this method concurrently with queue modifications.
-        if (jobs.empty()) return nullptr;
-        return &jobs.front();
-    }
-
     bool empty() const {
         std::lock_guard<std::mutex> lock(mutex);
         return jobs.empty();
