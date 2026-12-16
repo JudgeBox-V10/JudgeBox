@@ -56,7 +56,7 @@ jobs:
             echo "No test target available. Skipping tests."
           fi
 
-            - name: Build Docker image
+      - name: Build Docker image
         run: |
           if [ -f Dockerfile ]; then
             docker build \
