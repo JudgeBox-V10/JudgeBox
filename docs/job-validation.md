@@ -128,5 +128,17 @@ a Docker or GitHub Actions run.
 | TECH-24 standalone CLI | Collect submission inputs and report validation failures |
 | TECH-06 daemon integration | Connect and verify the complete admission and evaluation path |
 
+## Additional Validation and Docker Verification
+
+| Test Scenario | Expected Result | Actual Result | Status |
+|---|---|---|---|
+| Source exactly at size limit | Accepted | | |
+| Input exactly at size limit | Accepted | | |
+| Expected output exactly at size limit | Accepted | | |
+| Zero source size limit | Rejected | | |
+| Zero input size limit | Rejected | | |
+| Zero expected output size limit | Rejected | | |
+
+
 Docker, CI and integrated queue/IPC tests must be verified separately before
 claiming the full TECH-19 acceptance criteria are satisfied.
