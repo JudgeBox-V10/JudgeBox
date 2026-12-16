@@ -17,7 +17,8 @@ the queue; workers receive jobs through IPC instead of accessing the queue.
    resume the same assignment on writable-channel readiness. The queue front
    remains reserved until the complete frame is sent.
 6. On SUCCESS, confirm the queue removal while retaining the active ID.
-   The daemon records the submission as COMPILING.
+   TECH-22 records the assigned worker; the status advances to COMPILING
+   only after a confirmed progress notification.
 7. On the worker's result channel, validate the assigned job ID, supplied
    worker ID (when present), terminal job status and non-pending verdict.
    Release the active queue ID, store the result and mark the worker IDLE.

@@ -1,15 +1,26 @@
 #include "daemon.hpp"
+#include "config.hpp"
 
 #include <utility>
 #include <iostream>
+#include <stdexcept>
 
 namespace judgebox {
+
+    namespace {
+    JudgeConfig checkedConfig(const JudgeConfig& configuration) {
+        std::string error;
+        if (!validateConfig(configuration, error))
+            throw std::invalid_argument(error);
+        return configuration;
+    }
+    }
 
     JudgeDaemon::JudgeDaemon(
         const JudgeConfig& configuration
     )
-        : config(configuration),
-          queue(configuration)
+        : config(checkedConfig(configuration)),
+          queue(config)
     {
     }
 
@@ -24,21 +35,17 @@ namespace judgebox {
             return false;
         }
 
-        // The daemon retains IDs for the whole session, including completed
-        // jobs. A new submission must already have its TECH-19 assigned ID.
-        if (jobs.count(job.id) != 0) {
-            errorMessage = "Submission ID already exists: " + job.id;
+        // The registry keeps every admitted ID for the daemon session.
+        // Roll back the provisional record if queue validation rejects it.
+        if (!statuses.registerJob(job, errorMessage))
             return false;
-        }
-
-        auto inserted = jobs.emplace(job.id, job);
         try {
             if (!queue.enqueue(job, errorMessage)) {
-                jobs.erase(inserted.first);
+                statuses.removeUnassigned(job.id);
                 return false;
             }
         } catch (...) {
-            jobs.erase(inserted.first);
+            statuses.removeUnassigned(job.id);
             throw;
         }
         return true;
@@ -49,13 +56,7 @@ namespace judgebox {
         const std::string& jobId
     ) const
     {
-        auto it = jobs.find(jobId);
-
-        if (it == jobs.end()) {
-            return std::nullopt;
-        }
-
-        return it->second.status;
+        return statuses.getStatus(jobId);
     }
 
     std::optional<EvaluationResult>
@@ -63,13 +64,7 @@ namespace judgebox {
         const std::string& jobId
     ) const
     {
-        auto it = results.find(jobId);
-
-        if (it == results.end()) {
-            return std::nullopt;
-        }
-
-        return it->second;
+        return statuses.getResult(jobId);
     }
 
     void JudgeDaemon::requestShutdown()
@@ -85,16 +80,14 @@ namespace judgebox {
                 std::cerr << "Shutdown dispatch cleanup: " << error << '\n';
         }
         for (const auto& cancelled : queue.cancelPending()) {
-            auto found = jobs.find(cancelled.id);
-            if (found != jobs.end())
-                found->second.status = JobStatus::FAILED;
-
             EvaluationResult result;
             result.jobId = cancelled.id;
             result.status = JobStatus::FAILED;
             result.verdict = Verdict::IE;
             result.message = "Submission cancelled before dispatch during shutdown.";
-            results.insert_or_assign(cancelled.id, std::move(result));
+            std::string error;
+            if (!recordDispatchResult(std::move(result), error))
+                std::cerr << "Shutdown status cleanup: " << error << '\n';
         }
     }
 
