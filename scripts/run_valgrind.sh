@@ -4,7 +4,8 @@ set -uo pipefail
 
 JUDGEBOX_BIN="${JUDGEBOX_BIN:-./judgebox}"
 VALGRIND_TIMEOUT="${VALGRIND_TIMEOUT:-300s}"
-VALGRIND_LOG="${VALGRIND_LOG:-/tmp/judgebox-valgrind-$$.log}"
+VALGRIND_LOG_PREFIX="${VALGRIND_LOG:-/tmp/judgebox-valgrind.log}.$$"
+VALGRIND_LOG="${VALGRIND_LOG_PREFIX}.%p"
 
 if ! command -v valgrind >/dev/null 2>&1; then
     echo "Valgrind is not installed. Install it with: sudo apt install valgrind" >&2
@@ -38,13 +39,16 @@ timeout --signal=TERM --kill-after=10s "$VALGRIND_TIMEOUT" \
 
 STATUS=$?
 
-if [[ -f "$VALGRIND_LOG" ]]; then
+for log in "${VALGRIND_LOG_PREFIX}".*; do
+    [[ -f "$log" ]] || continue
+
     echo
-    echo "Relevant Valgrind summary:"
+    echo "Valgrind summary: $log"
+
     grep -E \
         'definitely lost:|indirectly lost:|ERROR SUMMARY:|FILE DESCRIPTORS:' \
-        "$VALGRIND_LOG" || true
-fi
+        "$log" || true
+done
 
 if [[ "$STATUS" -eq 124 ]]; then
     echo "FAIL: Valgrind run exceeded $VALGRIND_TIMEOUT."
