@@ -8,6 +8,86 @@ on:
       - develop
   push:
     branches:
+name: JudgeBox CI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - develop
+  push:
+    branches:
+      - main
+      - develop
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and Test
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # C++ OS-core checks
+      - name: Install C++ dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential
+
+      - name: Clean previous build
+        run: make clean
+
+      - name: Build JudgeBox
+        run: make
+
+      - name: Check all OS-core modules
+        run: make check
+
+      - name: Verify executable
+        run: |
+          if [ -x ./judgebox ]; then
+            echo "JudgeBox executable generated successfully."
+          else
+            echo "JudgeBox executable was not generated."
+            exit 1
+          fi
+
+      - name: Run JudgeBox
+        run: timeout 10s ./judgebox
+
+      - name: Run OS-core automated tests
+        run: make test
+
+      - name: Build OS-core Docker image
+        run: docker build -t judgebox-core:ci .
+
+      # Express backend checks
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Configure backend test environment
+        working-directory: backend
+        run: cp .env.example .env
+
+      - name: Run backend automated tests
+        working-directory: backend
+        run: npm test
+
+      - name: Build backend Docker image
+        run: docker build -t judgebox-backend:ci ./backend
+
       - main
       - develop
 
