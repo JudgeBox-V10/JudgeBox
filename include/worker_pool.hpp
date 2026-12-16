@@ -2,6 +2,9 @@
 #define JUDGEBOX_WORKER_POOL_HPP
 
 #include <vector>
+#include <memory>
+#include "cleanup.hpp"
+#include "worker_ipc.hpp"
 #include "types.hpp"
 
 namespace judgebox {
@@ -11,6 +14,10 @@ namespace judgebox {
     private:
 
         std::vector<WorkerInfo> workers;
+        std::vector<std::unique_ptr<ManagedChild>> children;
+        std::vector<IPCBuffer> incoming;
+        std::vector<EvaluationResult> shutdownResults;
+        bool closing = false;
 
     public:
 
@@ -27,6 +34,8 @@ namespace judgebox {
             std::string& errorMessage
         );
 
+        bool acceptingJobs() const { return !closing && !workers.empty(); }
+
         WorkerInfo* findIdleWorker();
 
         WorkerInfo* findWorker(int workerId);
@@ -41,6 +50,14 @@ namespace judgebox {
         bool shutdown(
             std::string& errorMessage
         );
+
+        // Nonblocking result reception; dispatcher owns assignment state.
+        IPCStatus receiveResult(int workerId, EvaluationResult& result, std::string& errorMessage);
+
+        // Finish active controlled jobs, drain results, then reap workers.
+        // On deadline retain live workers so the caller can retry safely.
+        bool shutdown(std::string& errorMessage, std::uint64_t timeoutMs);
+        std::vector<EvaluationResult> takeShutdownResults();
 
         ~WorkerPool();
     };

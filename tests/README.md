@@ -78,3 +78,12 @@ make test-executor
 
 See [execution engine documentation](../docs/execution-engine.md) for the
 process ownership and cleanup contract.
+
+Run real TECH-05 worker, dispatcher, IPC and evaluation tests:
+
+```bash
+make test-worker-pool
+```
+
+See [worker pool documentation](../docs/worker-pool.md) for the lifecycle,
+framing and controlled shutdown contracts.

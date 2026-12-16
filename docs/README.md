@@ -13,3 +13,5 @@
 - [TECH-23 — Submission Workspace Management](workspace-management.md)
 
 - [TECH-02 — Child-Process Execution Engine](execution-engine.md)
+
+- [TECH-05 — Persistent Worker Pool and IPC](worker-pool.md)

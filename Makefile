@@ -231,3 +231,15 @@ $(BUILD_DIR)/test_executor: $(EXECUTOR_TEST_SRC) $(wildcard include/*.hpp)
 
 test-executor: $(BUILD_DIR)/test_executor
 	timeout 60s ./$(BUILD_DIR)/test_executor
+
+# TECH-05 persistent real worker evaluation and IPC integration
+.PHONY: test-worker-pool
+test: test-worker-pool
+
+WORKER_TEST_SRC := tests/test_worker_pool.cpp src/worker_pool.cpp src/worker_ipc.cpp src/dispatcher.cpp src/dispatcher_ipc.cpp src/job_queue.cpp src/job.cpp src/config.cpp src/compiler.cpp src/executor.cpp src/pipes.cpp src/io_handler.cpp src/limits.cpp src/watchdog.cpp src/process_control.cpp src/process_status.cpp src/cleanup.cpp src/workspace.cpp src/verdict.cpp src/comparator.cpp
+$(BUILD_DIR)/test_worker_pool: $(WORKER_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(WORKER_TEST_SRC) $(LDLIBS) -o $@
+
+test-worker-pool: $(BUILD_DIR)/test_worker_pool
+	timeout 120s ./$(BUILD_DIR)/test_worker_pool
