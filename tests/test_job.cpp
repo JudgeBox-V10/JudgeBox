@@ -123,5 +123,113 @@ int main() {
 
     require(validateJob(*valid, config, error), "revalidate existing job");
     require(ids.count(valid->id) == 0, "ID remains consistent");
+    JudgeConfig boundaryConfig = config;
+
+boundaryConfig.maxSourceBytes =
+    fs::file_size(file);
+
+require(
+    createJob(submission, boundaryConfig, error)
+        .has_value(),
+    "source exactly at size limit"
+);
+
+std::cout << "PASS: source exactly at size limit\n";
+
+boundaryConfig = config;
+
+boundaryConfig.maxInputBytes =
+    submission.input.size();
+
+require(
+    createJob(submission, boundaryConfig, error)
+        .has_value(),
+    "input exactly at size limit"
+);
+
+std::cout << "PASS: input exactly at size limit\n";
+
+boundaryConfig = config;
+
+boundaryConfig.maxExpectedOutputBytes =
+    submission.expectedOutput->size();
+
+require(
+    createJob(submission, boundaryConfig, error)
+        .has_value(),
+    "expected output exactly at size limit"
+);
+
+std::cout << "PASS: expected output exactly at size limit\n";
+
+boundaryConfig = config;
+boundaryConfig.maxSourceBytes = 0;
+
+reject(
+    submission,
+    boundaryConfig,
+    "invalid source size configuration"
+);
+
+boundaryConfig = config;
+boundaryConfig.maxInputBytes = 0;
+
+reject(
+    submission,
+    boundaryConfig,
+    "invalid input size configuration"
+);
+
+boundaryConfig = config;
+boundaryConfig.maxExpectedOutputBytes = 0;
+
+reject(
+    submission,
+    boundaryConfig,
+    "invalid expected output size configuration"
+);
+// Verify that unreadable source files are rejected.
+if (geteuid() != 0) {
+    std::error_code ec;
+
+    const auto originalPermissions =
+        fs::status(file, ec).permissions();
+
+    require(!ec, "read original file permissions");
+
+    fs::permissions(
+        file,
+        fs::perms::none,
+        fs::perm_options::replace,
+        ec
+    );
+
+    require(!ec, "remove file permissions");
+
+    auto inaccessibleJob =
+        createJob(submission, config, error);
+
+    bool correctlyRejected =
+        !inaccessibleJob.has_value() && !error.empty();
+
+    // Restore permissions before checking the result.
+    fs::permissions(
+        file,
+        originalPermissions,
+        fs::perm_options::replace,
+        ec
+    );
+
+    require(!ec, "restore file permissions");
+
+    require(
+        correctlyRejected,
+        "inaccessible source file"
+    );
+
+    std::cout << "PASS: inaccessible source file\n";
+} else {
+    std::cout << "SKIP: permission test requires non-root user\n";
+}
     std::cout << "All job tests passed.\n";
 }
