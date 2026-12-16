@@ -143,3 +143,14 @@ test-job: $(BUILD_DIR)/test_job
 $(BUILD_DIR)/test_job: tests/test_job.cpp src/job.cpp src/limits.cpp src/watchdog.cpp include/job.hpp include/types.hpp include/limits.hpp include/watchdog.hpp
 	mkdir -p $(BUILD_DIR)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_job.cpp src/job.cpp src/limits.cpp src/watchdog.cpp $(LDLIBS) -o $@
+
+# TECH-20 FIFO submission queue tests
+.PHONY: test-job-queue
+test: test-job-queue
+
+test-job-queue: $(BUILD_DIR)/test_job_queue
+	timeout 15s ./$(BUILD_DIR)/test_job_queue
+
+$(BUILD_DIR)/test_job_queue: tests/test_job_queue.cpp src/job_queue.cpp src/job.cpp src/limits.cpp src/watchdog.cpp include/job_queue.hpp include/job.hpp include/types.hpp include/limits.hpp include/watchdog.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_job_queue.cpp src/job_queue.cpp src/job.cpp src/limits.cpp src/watchdog.cpp $(LDLIBS) -o $@

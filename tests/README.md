@@ -23,3 +23,12 @@ make test-job
 ```
 
 See [TECH-19 job validation documentation](../docs/job-validation.md) for test coverage, configuration and pending integration checks.
+
+Run only the TECH-20 FIFO submission queue tests:
+
+```bash
+make test-job-queue
+```
+
+See [TECH-20 queue documentation](../docs/job-queue.md) for the dispatch
+contract and integration limitations.
