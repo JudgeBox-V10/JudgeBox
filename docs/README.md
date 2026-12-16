@@ -15,3 +15,5 @@
 - [TECH-02 — Child-Process Execution Engine](execution-engine.md)
 
 - [TECH-05 — Persistent Worker Pool and IPC](worker-pool.md)
+
+- [TECH-06 — Core Integration and Process-Group Termination](core-integration.md)

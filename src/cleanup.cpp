@@ -1,6 +1,11 @@
 #include "cleanup.hpp"
 
 #include <cerrno>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <cstdlib>
+#include <climits>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -93,4 +98,36 @@ ResourceCleanupResult cleanup_resources(
         resources.workspace_cleanup_completed;
 
     return result;
+}
+
+bool list_direct_children(std::vector<pid_t>& children, std::string& error) {
+    children.clear();
+    error.clear();
+    const auto self = ::getpid();
+    std::ifstream childrenFile("/proc/self/task/" + std::to_string(self) + "/children");
+    if (childrenFile) {
+        pid_t pid;
+        while (childrenFile >> pid) children.push_back(pid);
+        return true;
+    }
+    // Some Linux environments omit the per-task children file.
+    std::error_code ec;
+    std::filesystem::directory_iterator it("/proc", ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        const auto name = it->path().filename().string();
+        char* tail = nullptr;
+        const long value = std::strtol(name.c_str(), &tail, 10);
+        if (name.empty() || *tail || value <= 1 || value > INT_MAX) continue;
+        std::ifstream stat(it->path() / "stat");
+        std::string line;
+        if (!std::getline(stat,line)) continue;
+        const auto close = line.rfind(')');
+        if (close == std::string::npos) continue;
+        std::istringstream fields(line.substr(close+1));
+        char state; pid_t parent;
+        if (fields >> state >> parent && parent == self)
+            children.push_back(static_cast<pid_t>(value));
+    }
+    if (ec) { error = "Cannot enumerate /proc children: " + ec.message(); return false; }
+    return true;
 }

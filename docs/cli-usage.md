@@ -13,27 +13,10 @@ make
 ./judgebox --config config/judgebox.conf
 ```
 
-The default build currently links the terminal, configuration, job
-validation and status modules without the unfinished worker core.
-It starts normally and supports help/configuration, input validation,
-exit and EOF. It explicitly reports that evaluation is unavailable:
-submissions are not accepted and no workers, statuses or verdicts are
-fabricated in this mode.
-
-Once TECH-02 (execution), TECH-05 (worker pool), TECH-06 (daemon
-integration), TECH-10 (IPC) and TECH-23 (workspace) are fully integrated,
-build the real daemon-backed application:
-
-```bash
-make clean
-make INTEGRATED_CORE=1
-./judgebox --config config/judgebox.conf
-```
-
-The integrated link is intentionally opt-in while its dependencies are
-missing. Clean before switching build modes. The daemon's initialize,
-processEvents and shutdown implementations must be available, along with
-worker and execution code. The CLI never implements a separate evaluator.
+The default build now links the complete daemon-backed OS core (TECH-06).
+It starts the configured persistent workers and uses the real FIFO queue,
+compiler, executor and verdict engine. See [core integration](core-integration.md)
+for shutdown and process ownership details.
 
 ## Commands
 
@@ -150,10 +133,6 @@ docker run --rm -it judgebox-core:tech24
 docker run --rm judgebox-core:tech24 make test-cli
 ```
 
-The image initially runs the diagnostic CLI. After core integration, build
-the integrated executable inside the container with
-make clean && make INTEGRATED_CORE=1, then run ./judgebox.
-
-Docker execution of the actual CLI and the real five-job demonstration
-remain pending. Use controlled fixtures only: JudgeBox is not yet a
-complete sandbox for public untrusted source files.
+The image runs the integrated CLI. Run `make test-core-integration` inside
+the container to verify the real evaluation workflow. Use controlled fixtures
+only: JudgeBox is not a complete sandbox for public untrusted source files.

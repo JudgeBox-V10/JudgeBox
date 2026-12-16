@@ -87,3 +87,8 @@ make test-worker-pool
 
 See [worker pool documentation](../docs/worker-pool.md) for the lifecycle,
 framing and controlled shutdown contracts.
+
+## TECH-06 integrated core
+
+Run `make test-core-integration` and `make test-signal-handler`. The default
+`make` builds the real daemon-backed terminal executable.

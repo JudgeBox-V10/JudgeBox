@@ -379,6 +379,15 @@ int runTerminal(int inputFd, CliBackend& backend, const JudgeConfig& config,
         if (discarding) errorMessage(errors, "Command exceeded maximum length.");
         else if (handleCommand(line, backend, config, out, errors) == CliAction::EXIT)
             done = true;
+        if (!done) {
+            error.clear();
+            if (!backend.service(error)) {
+                errorMessage(errors, error.empty() ? "Daemon event processing failed." : error);
+                result = 1;
+                done = true;
+            }
+            if (backend.shutdownRequested()) done = true;
+        }
         line.clear();
         discarding = false;
         if (!done) prompt();
@@ -392,6 +401,7 @@ int runTerminal(int inputFd, CliBackend& backend, const JudgeConfig& config,
             result = 1;
             break;
         }
+        if (backend.shutdownRequested()) break;
         pollfd terminal{inputFd, POLLIN, 0};
         const int ready = ::poll(&terminal, 1, TERMINAL_POLL_MS);
         if (ready < 0) {

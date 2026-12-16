@@ -34,6 +34,9 @@ namespace judgebox {
             std::string& errorMessage
         );
 
+        void beginShutdown();
+        void retireWorker(int id);
+
         bool acceptingJobs() const { return !closing && !workers.empty(); }
 
         WorkerInfo* findIdleWorker();

@@ -49,6 +49,7 @@ namespace judgebox {
         virtual std::vector<WorkerInfo> workers() const = 0;
         // Must return promptly when no work is available; never wait for stdin.
         virtual bool service(std::string& error) = 0;
+        virtual bool shutdownRequested() const { return false; }
         virtual bool shutdown(std::string& error) = 0;
     };
 

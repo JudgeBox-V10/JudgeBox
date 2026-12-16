@@ -24,6 +24,11 @@ namespace judgebox {
         JobStatusRegistry statuses;
 
         bool running = false;
+        bool initialized = false;
+        bool signalsInstalled = false;
+        int previousSubreaper = -1;
+        bool serviceWorkers(std::string& error);
+        bool reapAdopted(bool& remaining, std::string& error);
 
         // Event-loop hooks: invoke on queued jobs, channel readiness and
         // worker termination respectively.
@@ -50,6 +55,9 @@ namespace judgebox {
         explicit JudgeDaemon(
             const JudgeConfig& configuration
         );
+
+        ~JudgeDaemon();
+        bool shutdownRequested() const;
 
         bool submitJob(
             Job job,

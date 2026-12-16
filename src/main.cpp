@@ -32,12 +32,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     try {
-#ifdef JUDGEBOX_INTEGRATED_CORE
         return runDaemonCli(STDIN_FILENO, config, std::cout, std::cerr);
-#else
-        UnavailableCliBackend backend;
-        return runTerminal(STDIN_FILENO, backend, config, std::cout, std::cerr);
-#endif
     } catch (const std::exception& ex) {
         printError(ex.what());
         return 1;

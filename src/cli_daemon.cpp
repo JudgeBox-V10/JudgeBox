@@ -13,8 +13,8 @@ bool JudgeDaemon::startCli(std::string& error) {
 }
 
 bool JudgeDaemon::serviceCli(std::string& error) {
-    if (!running) {
-        error = "Daemon is not running.";
+    if (!initialized) {
+        error = "Daemon is not initialized.";
         return false;
     }
     // TECH-06 must implement a bounded/nonblocking event step, not run()
@@ -50,6 +50,7 @@ public:
     QueueSnapshot queue() const override { return daemon.getQueueSnapshot(); }
     std::vector<WorkerInfo> workers() const override { return daemon.getWorkerSnapshot(); }
     bool service(std::string& error) override { return daemon.serviceCli(error); }
+    bool shutdownRequested() const override { return daemon.shutdownRequested(); }
     bool shutdown(std::string& error) override {
         daemon.requestShutdown();
         return daemon.shutdown(error);

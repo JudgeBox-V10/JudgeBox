@@ -11,16 +11,8 @@ BUILD_DIR := build
 # All source files for compilation checks
 ALL_SRC := $(wildcard src/*.cpp)
 
-# Standalone terminal and validation modules can link before the worker
-# core is complete. Once TECH-02/05/06/10/23 are integrated, opt in to the
-# full daemon build with make clean && make INTEGRATED_CORE=1.
-INTEGRATED_CORE ?= 0
-ifeq ($(INTEGRATED_CORE),1)
+# Link the complete OS core by default.
 SRC := $(ALL_SRC)
-CPPFLAGS += -DJUDGEBOX_INTEGRATED_CORE
-else
-SRC := src/main.cpp src/cli.cpp src/job.cpp src/job_status.cpp src/config.cpp src/limits.cpp src/watchdog.cpp
-endif
 
 OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(SRC))
 ALL_OBJ := $(patsubst src/%.cpp,$(BUILD_DIR)/%.o,$(ALL_SRC))
@@ -243,3 +235,21 @@ $(BUILD_DIR)/test_worker_pool: $(WORKER_TEST_SRC) $(wildcard include/*.hpp)
 
 test-worker-pool: $(BUILD_DIR)/test_worker_pool
 	timeout 120s ./$(BUILD_DIR)/test_worker_pool
+
+# TECH-06 real daemon, signal shutdown and process-group integration
+.PHONY: test-core-integration test-signal-handler
+test: test-core-integration test-signal-handler
+
+CORE_TEST_OBJ := $(filter-out $(BUILD_DIR)/main.o,$(ALL_OBJ))
+$(BUILD_DIR)/test_core_integration: tests/test_core_integration.cpp $(CORE_TEST_OBJ) $(wildcard include/*.hpp)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(CORE_TEST_OBJ) $(LDLIBS) -o $@
+
+test-core-integration: $(BUILD_DIR)/test_core_integration
+	timeout 90s ./$(BUILD_DIR)/test_core_integration
+
+$(BUILD_DIR)/test_signal_handler: tests/test_signal_handler.cpp src/signal_handler.cpp include/signal_handler.hpp
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) tests/test_signal_handler.cpp src/signal_handler.cpp $(LDLIBS) -o $@
+
+test-signal-handler: $(BUILD_DIR)/test_signal_handler
+	./$(BUILD_DIR)/test_signal_handler

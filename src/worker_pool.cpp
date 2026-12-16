@@ -96,11 +96,20 @@ bool finishChildren(std::string& error) {
             if(status.status!=ReapStatus::Reaped) return fail(error,"reap evaluation descendant",status.error_number);
         } else {
             // Live adopted descendants: IDs remain reserved until we reap them.
-            std::ifstream list("/proc/self/task/"+std::to_string(::getpid())+"/children");
-            if(!list){error="Cannot inspect evaluation descendants.";return false;}
-            pid_t pid;
-            while(list>>pid) if(pid>1 && ::kill(pid,SIGKILL)<0 && errno!=ESRCH)
-                return fail(error,"terminate evaluation descendant");
+            std::vector<pid_t> children;
+            if (!list_direct_children(children,error)) return false;
+            for (pid_t pid : children) {
+                siginfo_t childInfo{};
+                int observed;
+                do { observed=::waitid(P_PID,pid,&childInfo,WEXITED|WNOHANG|WNOWAIT); }
+                while(observed<0&&errno==EINTR);
+                if(observed<0) {
+                    if(errno==ECHILD) continue;
+                    return fail(error,"inspect evaluation descendant");
+                }
+                if(pid>1 && ::kill(pid,SIGKILL)<0 && errno!=ESRCH)
+                    return fail(error,"terminate evaluation descendant");
+            }
             ::poll(nullptr,0,5);
         }
         if(hasTimedOut(start,2000)){error="Evaluation descendants did not terminate.";return false;}
@@ -160,7 +169,10 @@ bool sendResult(int fd,EvaluationResult result,const JudgeConfig& config) {
 [[noreturn]] void workerLoop(int id,int jobFd,int resultFd,int startupFd,const JudgeConfig& config) {
     struct sigaction action{};action.sa_handler=SIG_DFL;sigemptyset(&action.sa_mask);
     sigset_t mask;sigemptyset(&mask);
-    bool ready=closeInherited(jobFd,resultFd,startupFd) &&
+    bool ready=::setpgid(0,0)==0 &&
+               ::sigaction(SIGINT,&action,nullptr)==0 &&
+               ::sigaction(SIGTERM,&action,nullptr)==0 &&
+               closeInherited(jobFd,resultFd,startupFd) &&
                ::sigaction(SIGCHLD,&action,nullptr)==0 &&
                ::sigprocmask(SIG_SETMASK,&mask,nullptr)==0 &&
                ::prctl(PR_SET_CHILD_SUBREAPER,1)==0;
@@ -268,6 +280,13 @@ bool WorkerPool::checkWorkers(std::string& error) {
         healthy=false;
     }
     return healthy;
+}
+void WorkerPool::beginShutdown() {
+    closing=true;
+    for(auto& w:workers)closeFd(w.jobWriteFd);
+}
+void WorkerPool::retireWorker(int id) {
+    if(auto* w=findWorker(id)) { closeWorkerFds(*w); w->status=WorkerStatus::STOPPED; }
 }
 bool WorkerPool::shutdown(std::string& error){return shutdown(error,30000);}
 bool WorkerPool::shutdown(std::string& error,std::uint64_t timeoutMs) {

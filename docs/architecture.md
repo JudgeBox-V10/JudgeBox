@@ -258,5 +258,5 @@ The single-owner terminal loop advances daemon events and reads commands
 using bounded poll/read operations. Command parsing and result presentation
 are independent of the worker implementation. The production adapter
 calls shared daemon admission, status, queue, worker and shutdown interfaces.
-See [CLI usage](cli-usage.md) for the diagnostic and integrated build modes
-and the remaining core integration requirements.
+See [CLI usage](cli-usage.md) and [core integration](core-integration.md) for
+the integrated build and managed process lifecycle.
