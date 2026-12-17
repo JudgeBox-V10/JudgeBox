@@ -68,7 +68,7 @@ This is the Sprint 2 retrospective. The source progress report does not provide 
 | Task | Remaining work |
 |---|---|
 | TECH-34 (#76) | Submission API, asynchronous evaluation, database result persistence and recovery. |
-| TECH-35 (#77) | Complete authentication interface, protected navigation, status/result APIs and ownership checks. |
+| TECH-35 (#77) | The issue body places this work in Sprint 3: complete the authentication interface, protected navigation, status/result APIs and ownership checks. **Repository discrepancy:** GitHub currently marks #77 closed even though its body lists it as Sprint 3 backlog and its Definition of Done remains unchecked; confirm the issue status with the team. |
 | US-04 (#16) | Complete end-to-end submission workflow; PR #66 was excluded from this release. |
 | Ahmed's pending tasks | Complete outstanding pipe I/O, descriptor management and daemon-worker IPC tasks, and reconcile remaining work on the project board. |
 
