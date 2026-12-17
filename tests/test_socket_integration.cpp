@@ -73,6 +73,14 @@ std::string finalResult(Client& c,SocketDaemon& d,const std::string& id){
     while(Clock::now()<deadline){
         auto result=call(c,d,lookup(RequestType::Result,id));
         if(result.find("RESULT_NOT_READY")==std::string::npos)return result;
+        // Model a real backend: do not flood the connection with status
+        // requests while a compiler or execution child is still running.
+        // Keep the same-thread daemon servicing workers between requests.
+        const auto nextPoll=Clock::now()+std::chrono::milliseconds(50);
+        while(Clock::now()<nextPoll&&Clock::now()<deadline){
+            std::string error;
+            require(d.step(error),error);
+        }
     }
     require(false,"final evaluation timeout");return {};
 }
