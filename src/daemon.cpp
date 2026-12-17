@@ -77,6 +77,10 @@ namespace judgebox {
         return statuses.getResult(jobId);
     }
 
+    bool JudgeDaemon::forgetCompletedJob(const std::string& id) {
+        return statuses.removeCompleted(id);
+    }
+
     void JudgeDaemon::requestShutdown()
     {
         running = false;

@@ -55,6 +55,8 @@ bool validateJob(const Job& job, const JudgeConfig& config,
     if (job.expectedOutput->size() > config.maxExpectedOutputBytes)
         return fail("Expected output exceeds the configured size limit.");
 
+    if (job.compileTimeoutMs && (!*job.compileTimeoutMs || *job.compileTimeoutMs > config.compileTimeoutMs))
+        return fail("Invalid per-job compilation timeout.");
     if (!validateLimits(job.limits, errorMessage))
         return false;
     if (job.limits.maxStdoutBytes > config.maxIpcMessageBytes ||

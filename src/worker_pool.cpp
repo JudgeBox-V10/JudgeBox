@@ -131,7 +131,9 @@ EvaluationResult evaluate(Job job,int id,const JudgeConfig& config,bool& reusabl
             internal(r,"Workspace setup: "+error);
         } else {
             workspace=true;
-            r.compilation=compile(job,config);
+            auto jobConfig=config;
+            if(job.compileTimeoutMs)jobConfig.compileTimeoutMs=*job.compileTimeoutMs;
+            r.compilation=compile(job,jobConfig);
             if(r.compilation.status==CompilationStatus::SUCCESS)
                 r.execution=execute(job,r.compilation,config);
             r.verdict=generateVerdict(job,r.compilation,r.execution);

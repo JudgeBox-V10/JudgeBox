@@ -52,7 +52,31 @@ int main() {
     auto ce = submit("compile","int main( {","");
     auto re = submit("runtime","int main(){return 7;}","");
     auto tle = submit("timeout","#include <unistd.h>\nint main(){if(fork()==0)for(;;)pause();for(;;)pause();}","");
-    auto mem = submit("memory","#include <new>\n#include <cstdio>\nint main(){auto p=new(std::nothrow) char[512ULL*1024*1024];if(!p)puts(\"restricted\");else delete[] p;}","restricted");
+    // A new/delete pair can be optimized away by newer C++ compilers.
+    // mmap is an observable Linux operation and RLIMIT_AS limits its range
+    // even with PROT_NONE (no physical memory needs to be touched).
+    auto mem = submit("memory",R"cpp(#include <cerrno>
+#include <cstdio>
+#include <sys/mman.h>
+#include <sys/resource.h>
+int main(){
+    constexpr rlim_t limit = 128ULL * 1024 * 1024;
+    constexpr size_t request = 512ULL * 1024 * 1024;
+    rlimit actual{};
+    if (getrlimit(RLIMIT_AS, &actual) != 0 || actual.rlim_cur != limit) {
+        std::fputs("unexpected address-space limit", stderr);
+        return 2;
+    }
+    void* p = mmap(nullptr, request, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED && errno == ENOMEM) {
+        std::puts("restricted");
+        return 0;
+    }
+    if (p != MAP_FAILED) munmap(p, request);
+    std::fputs("large mapping was not rejected with ENOMEM", stderr);
+    return 3;
+}
+)cpp","restricted");
     require(daemon.serviceCli(error),error);
     require(daemon.getQueueSnapshot().waiting==3,"FIFO waiting jobs");
     auto workers=daemon.getWorkerSnapshot();
@@ -64,6 +88,15 @@ int main() {
             ::poll(nullptr,0,10);
         }
         auto result=daemon.getResult(pair.first);
+        if (result && (result->verdict != pair.second || !result->workerId)) {
+            std::cerr << "Actual verdict enum: " << static_cast<int>(result->verdict)
+                      << ", expected: " << static_cast<int>(pair.second)
+                      << ", exit code: " << (result->execution.exitCode ? std::to_string(*result->execution.exitCode) : "unavailable")
+                      << ", signal: " << (result->execution.terminationSignal ? std::to_string(*result->execution.terminationSignal) : "unavailable")
+                      << "\nstdout: " << result->execution.stdoutData
+                      << "\nstderr: " << result->execution.stderrData
+                      << "\ncompiler diagnostics: " << result->compilation.diagnostics << '\n';
+        }
         require(result && result->verdict==pair.second && result->workerId,
                 "real verdict for "+pair.first+(result?": "+result->message:" (missing)"));
         if(pair.first==ac) require(result->execution.stdoutData=="10","captured output");

@@ -54,6 +54,14 @@ bool JobStatusRegistry::registerJob(const Job& job, std::string& error) {
     return true;
 }
 
+bool JobStatusRegistry::removeCompleted(const std::string& id) {
+    auto it=records.find(id);
+    if(it==records.end() || !it->second.result ||
+       (it->second.status!=JobStatus::COMPLETED && it->second.status!=JobStatus::FAILED))return false;
+    records.erase(it);
+    return true;
+}
+
 bool JobStatusRegistry::removeUnassigned(const std::string& id) {
     auto it = records.find(id);
     if (it == records.end() || it->second.status != JobStatus::QUEUED ||
