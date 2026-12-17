@@ -1,19 +1,16 @@
-import "dotenv/config";
-import { randomUUID } from "node:crypto";
-import bcrypt from "bcryptjs";
-import cookieParser from "cookie-parser";
-import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
-import jwt from "jsonwebtoken";
-import { z } from "zod";
+const { randomUUID } = require("node:crypto");
+const bcrypt = require("bcryptjs");
+const { Router } = require("express");
+const { rateLimit } = require("express-rate-limit");
+const jwt = require("jsonwebtoken");
+const { z } = require("zod");
 
+// Precomputed dummy hash to reduce account-existence timing differences.
+const dummyHash = bcrypt.hashSync(randomUUID(), 12);
 const COOKIE_NAME = "judgebox_session";
 const SESSION_TTL_SECONDS = 15 * 60;
-const JWT_SECRET = process.env.JWT_SECRET;
-
-if (!JWT_SECRET || Buffer.byteLength(JWT_SECRET) < 32) {
-  throw new Error("JWT_SECRET must contain at least 32 bytes.");
-}
+const secretAvailable = secret => typeof secret === 'string' && Buffer.byteLength(secret) >= 32;
+const unavailable = res => res.status(503).json({ error: { code: 'SERVICE_UNAVAILABLE', message: 'Authentication is temporarily unavailable.' } });
 
 const cookieOptions = {
   httpOnly: true,
@@ -30,7 +27,7 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   email: z.string().trim().email().max(254),
-  password: z.string().min(1),
+  password: z.string().min(1).refine(value => Buffer.byteLength(value) <= 72, "Password is too long."),
 }).strict();
 
 function sendValidationError(res, parsed) {
@@ -53,7 +50,7 @@ function setSessionCookie(res, token) {
   });
 }
 
-async function createSession(queryable, user) {
+async function createSession(queryable, user, JWT_SECRET) {
   const jti = randomUUID();
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
 
@@ -74,8 +71,9 @@ async function createSession(queryable, user) {
   );
 }
 
-export function requireAuth(pool) {
+function requireAuth(pool, JWT_SECRET = process.env.JWT_SECRET) {
   return async (req, res, next) => {
+    if (!secretAvailable(JWT_SECRET)) return unavailable(res);
     const token = req.cookies?.[COOKIE_NAME];
 
     if (!token) {
@@ -146,9 +144,10 @@ export function requireAuth(pool) {
   };
 }
 
-export function requireRole(role) {
+function requireRole(role) {
   return (req, res, next) => {
-    if (req.user?.role !== role) {
+    if (!req.user) return res.status(401).json({ error: { code: "AUTH_REQUIRED", message: "Authentication is required." } });
+    if (req.user.role !== role) {
       return res.status(403).json({
         error: {
           code: "FORBIDDEN",
@@ -161,9 +160,9 @@ export function requireRole(role) {
   };
 }
 
-export function createAuthRouter(pool) {
+function createAuthRouter(pool, JWT_SECRET = process.env.JWT_SECRET) {
   const router = Router();
-  router.use(cookieParser());
+  router.use((req, res, next) => secretAvailable(JWT_SECRET) ? next() : unavailable(res));
 
   const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -215,7 +214,7 @@ export function createAuthRouter(pool) {
         [user.id, user.name, user.email, passwordHash],
       );
 
-      const token = await createSession(client, user);
+      const token = await createSession(client, user, JWT_SECRET);
       await client.query("COMMIT");
 
       setSessionCookie(res, token);
@@ -259,9 +258,9 @@ export function createAuthRouter(pool) {
 
       const user = rows[0];
       const passwordMatches =
-        user && await bcrypt.compare(parsed.data.password, user.password_hash);
+        await bcrypt.compare(parsed.data.password, user?.password_hash || dummyHash);
 
-      if (!passwordMatches) {
+      if (!user || !passwordMatches) {
         return res.status(401).json({
           error: {
             code: "INVALID_CREDENTIALS",
@@ -277,7 +276,7 @@ export function createAuthRouter(pool) {
         role: user.role,
       };
 
-      const token = await createSession(pool, publicUser);
+      const token = await createSession(pool, publicUser, JWT_SECRET);
       setSessionCookie(res, token);
       return res.status(200).json({ user: publicUser });
     } catch (error) {
@@ -291,7 +290,7 @@ export function createAuthRouter(pool) {
     }
   });
 
-  router.get("/me", requireAuth(pool), (req, res) => {
+  router.get("/me", requireAuth(pool, JWT_SECRET), (req, res) => {
     res.json({ user: req.user });
   });
 
@@ -332,3 +331,4 @@ export function createAuthRouter(pool) {
 
   return router;
 }
+module.exports = { createAuthRouter, requireAuth, requireRole };

@@ -1,5 +1,6 @@
 
 #include "compiler.hpp"
+#include "workspace.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -94,7 +95,7 @@ CompilationResult compile(
     }
 
     // Define output executable.
-    fs::path executable = workspace / "judgebox_submission";
+    fs::path executable = workspace / WORKSPACE_EXECUTABLE_NAME;
 
     result.executablePath = executable.string();
 
@@ -514,118 +515,53 @@ CompilationResult compile(
         }
     };
 
-    // Monitor compiler process.
+    // Observe exit without reaping until all group signals are finished.
+    // This keeps the leader PID reserved while draining diagnostics.
+    bool childOwned = true;
     while (!childFinished || !pipeFinished) {
-
         captureDiagnostics();
-
-        // Check child process.
         if (!childFinished) {
-
-            pid_t waited = ::waitpid(
-                pid,
-                &childStatus,
-                WNOHANG
-            );
-
-            if (waited == pid) {
-                childFinished = true;
-
-            } else if (waited == -1 && errno != EINTR) {
-
-                int savedErrno = errno;
-
+            siginfo_t info{};
+            int rc;
+            do { rc = ::waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT); }
+            while (rc < 0 && errno == EINTR);
+            if (rc < 0) {
+                const int saved = errno;
+                if (saved == ECHILD) childOwned = false;
                 monitoringError = true;
-
-                result.errorMessage =
-                    std::string("Unable to monitor compiler process: ") +
-                    std::strerror(savedErrno);
-
-                ::kill(-pid, SIGKILL);
-                ::kill(pid, SIGKILL);
-
-                if (savedErrno != ECHILD) {
-                    while (
-                        ::waitpid(pid, &childStatus, 0) == -1 &&
-                        errno == EINTR
-                    ) {
-                    }
-                }
-
-                childFinished = true;
+                result.errorMessage = std::string("Unable to monitor compiler: ") + std::strerror(saved);
+            } else {
+                childFinished = info.si_pid == pid;
             }
         }
-
-        // Check timeout.
-        if (
-            !timedOut &&
-            std::chrono::steady_clock::now() >= deadline &&
-            (!childFinished || !pipeFinished)
-        ) {
+        if (monitoringError) break;
+        if (childFinished && pipeFinished) break;
+        if (std::chrono::steady_clock::now() >= deadline) {
             timedOut = true;
-
-            // Kill the entire compiler process group.
-            ::kill(-pid, SIGKILL);
-            ::kill(pid, SIGKILL);
-
-            if (!childFinished) {
-
-                while (
-                    ::waitpid(pid, &childStatus, 0) == -1 &&
-                    errno == EINTR
-                ) {
-                }
-
-                childFinished = true;
-            }
-	    captureDiagnostics();
             break;
         }
-
-        if (childFinished && pipeFinished) {
-            break;
-        }
-
-        // Wait for more diagnostic output.
-        struct pollfd descriptor;
-
-        descriptor.fd = pipeFd[0];
-        descriptor.events = POLLIN | POLLHUP;
-        descriptor.revents = 0;
-
-        int pollResult = ::poll(
-            &descriptor,
-            1,
-            10
-        );
-
-        if (pollResult == -1 && errno != EINTR) {
-
-            int savedErrno = errno;
-
+        struct pollfd descriptor{pipeFd[0], POLLIN | POLLHUP, 0};
+        // Once EOF has arrived, sleep instead of repeatedly polling HUP.
+        int rc = pipeFinished ? ::poll(nullptr, 0, 10) : ::poll(&descriptor, 1, 10);
+        if (rc < 0 && errno != EINTR) {
             monitoringError = true;
-
-            result.errorMessage =
-                std::string("Compiler monitoring failed: ") +
-                std::strerror(savedErrno);
-
-            ::kill(-pid, SIGKILL);
-            ::kill(pid, SIGKILL);
-
-            if (!childFinished) {
-
-                while (
-                    ::waitpid(pid, &childStatus, 0) == -1 &&
-                    errno == EINTR
-                ) {
-                }
-
-                childFinished = true;
-            }
-
-            // Stop monitoring the broken pipe.
-            pipeFinished = true;
+            result.errorMessage = std::string("Compiler monitoring failed: ") + std::strerror(errno);
+            break;
         }
+    }
+    if (childOwned) {
+        if (timedOut || monitoringError) {
+            if (::getpgid(pid) == pid) ::kill(-pid, SIGKILL);
+            ::kill(pid, SIGKILL);
+        }
+        pid_t waited;
+        do { waited = ::waitpid(pid, &childStatus, 0); }
+        while (waited < 0 && errno == EINTR);
+        if (waited != pid) {
+            monitoringError = true;
+            result.errorMessage = "Unable to reap compiler child.";
+        }
+        if (timedOut) captureDiagnostics();
     }
 
     ::close(pipeFd[0]);

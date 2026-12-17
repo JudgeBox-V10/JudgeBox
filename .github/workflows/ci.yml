@@ -22,6 +22,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # C++ OS-core checks
       - name: Install C++ dependencies
         run: |
           sudo apt-get update
@@ -33,7 +34,7 @@ jobs:
       - name: Build JudgeBox
         run: make
 
-      - name: Check all OS core modules
+      - name: Check all OS-core modules
         run: make check
 
       - name: Verify executable
@@ -48,18 +49,84 @@ jobs:
       - name: Run JudgeBox
         run: timeout 10s ./judgebox
 
-      - name: Run automated tests
-        run: |
-          if grep -Eq '^[[:space:]]*test[[:space:]]*:' Makefile; then
-            make test
-          else
-            echo "No test target available. Skipping tests."
-          fi
+      - name: Run OS-core automated tests
+        run: make test
 
-      - name: Build Docker image
+      - name: Build OS-core Docker image
         run: |
           if [ -f Dockerfile ]; then
-            docker build -t judgebox-core:ci .
+            docker build \
+              --build-arg BASE_IMAGE=public.ecr.aws/docker/library/ubuntu:24.04 \
+              -t judgebox-core:ci .
           else
             echo "Dockerfile not available. Skipping Docker build."
           fi
+
+      # Express backend checks
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Configure backend test environment
+        working-directory: backend
+        run: cp .env.example .env
+
+      - name: Run backend automated tests
+        working-directory: backend
+        run: npm test
+
+      - name: Build backend Docker image
+        run: docker build -t judgebox-backend:ci ./backend
+
+  database:
+    name: PostgreSQL integration tests
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: judgebox_test
+          POSTGRES_USER: judgebox_test
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U judgebox_test -d judgebox_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - run: npm run test:db
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgresql://judgebox_test:ci-only-password@localhost:5432/judgebox_test
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:5173";
+const API = import.meta.env.VITE_API_URL || "";
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -53,7 +53,8 @@ export default function App() {
   }
 
   async function logout() {
-    const response = await fetch(`${API}/api/auth/logout`, {
+    try {
+      const response = await fetch(`${API}/api/auth/logout`, {
       method: "POST",
       credentials: "include",
     });
@@ -62,6 +63,9 @@ export default function App() {
       setUser(null);
     } else {
       setMessage("Logout could not be confirmed. Please try again.");
+    }
+    } catch {
+      setMessage("Cannot reach the authentication service.");
     }
   }
 
