@@ -88,6 +88,6 @@ The meeting details above are transcribed from the team's Sprint 2 Progress Repo
 - [PR #86 — Authentication and authorization](https://github.com/JudgeBox-V10/JudgeBox/pull/86)
 - [PR #89 — PostgreSQL schema and migrations](https://github.com/JudgeBox-V10/JudgeBox/pull/89)
 - [PR #94 — Sprint 2 release merge](https://github.com/JudgeBox-V10/JudgeBox/pull/94)
-- [CI run #102](https://github.com/JudgeBox-V10/JudgeBox/actions/runs/102)
+- [CI run #102](https://github.com/JudgeBox-V10/JudgeBox/actions/runs/49947492663)
 - [Issue #76 — TECH-34](https://github.com/JudgeBox-V10/JudgeBox/issues/76)
 - [Issue #77 — TECH-35](https://github.com/JudgeBox-V10/JudgeBox/issues/77)
