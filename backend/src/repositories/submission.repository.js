@@ -48,6 +48,7 @@ function createSubmissionRepository(pool) {
     async updateStatus(submissionId, status) {
       if (!["QUEUED", "COMPILING", "RUNNING", "COMPLETED", "FAILED"].includes(status)) throw new Error("Unsupported submission status.");
       const { rows } = await pool.query(`UPDATE submissions SET status = $2,
+        verdict = CASE WHEN $2 = 'FAILED' THEN COALESCE(verdict, 'IE') ELSE verdict END,
         completed_at = CASE WHEN $2 IN ('COMPLETED', 'FAILED') THEN NOW() ELSE completed_at END
         WHERE id = $1 AND status NOT IN ('COMPLETED', 'FAILED') RETURNING id, status, verdict`, [submissionId, status]);
       return rows[0] || null;

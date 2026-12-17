@@ -1,5 +1,6 @@
 const TERMINAL = new Set(["COMPLETED", "FAILED"]);
 function createResultCollector({ submissionRepository, resultRepository, evaluationService, intervalMs = 2000, batchSize = 10, concurrency = 2, logger = console }) {
+  if (!Number.isInteger(intervalMs) || intervalMs < 100 || intervalMs > 60000) throw new Error("intervalMs must be between 100 and 60000.");
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 100) throw new Error("batchSize must be between 1 and 100.");
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 10) throw new Error("concurrency must be between 1 and 10.");
   let timer = null, running = false, stopped = true;
@@ -21,8 +22,6 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
       if (result.status === "FAILED" && !result.verdict) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
       if (result.status === "COMPLETED" || result.verdict) await resultRepository.persistFinal(job.id, job.problem_id, result);
     } catch (error) {
-      // A stable submission UUID is the daemon idempotency key. If acknowledgement
-      // was lost, TECH-29 must deduplicate retries rather than execute twice.
       logger.error?.("Submission result collection failed", { submissionId: job.id, code: error.code || error.name });
     } finally { inFlight.delete(job.id); }
   }
