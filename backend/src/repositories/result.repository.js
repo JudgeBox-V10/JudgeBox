@@ -36,6 +36,19 @@ function createResultRepository(pool) {
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
       finally { client.release(); }
     },
+    async listPublicForOwnedSubmission(submissionId, userId) {
+      const { rows } = await pool.query(`SELECT er.verdict, er.execution_time_ms, er.memory_bytes
+        FROM evaluation_results er
+        JOIN submissions s ON s.id = er.submission_id
+        WHERE er.submission_id = $1 AND s.user_id = $2
+        ORDER BY er.created_at ASC, er.id ASC`, [submissionId, userId]);
+      return rows.map((row, index) => ({
+        test: index + 1,
+        verdict: row.verdict,
+        executionTimeMs: safeInteger(Number(row.execution_time_ms)),
+        memoryBytes: safeInteger(Number(row.memory_bytes)),
+      }));
+    },
   };
 }
 module.exports = { createResultRepository, ALLOWED_VERDICTS };
