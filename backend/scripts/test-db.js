@@ -5,5 +5,5 @@ if (!process.env.TEST_DATABASE_URL) {
   process.exit(2);
 }
 const { spawnSync } = require('node:child_process');
-const result = spawnSync(process.execPath, ['--test', 'tests/database.test.js'], { stdio: 'inherit' });
+const result = spawnSync(process.execPath, ['--test', 'tests/database.test.js', 'tests/auth.test.js'], { stdio: 'inherit' });
 process.exitCode = result.status ?? 1;
