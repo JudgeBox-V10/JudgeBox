@@ -92,3 +92,13 @@ framing and controlled shutdown contracts.
 
 Run `make test-core-integration` and `make test-signal-handler`. The default
 `make` builds the real daemon-backed terminal executable.
+
+## TECH-25 Unix socket and protocol
+
+Run `make test-socket` for the versioned UTF-8 JSON codec, length-prefix
+framing and real Unix socket lifecycle/health roundtrip tests. The socket
+suite requires Linux with AF_UNIX socket operations permitted.
+See [protocol documentation](../docs/socket-protocol.md).
+
+## TECH-26
+Run `make test-socket-connections` for bounded concurrent socket communication.
