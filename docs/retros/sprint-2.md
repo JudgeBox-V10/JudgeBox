@@ -85,7 +85,7 @@ This is the Sprint 2 retrospective. The source progress report does not provide 
 - [Issue #16 — US-04](https://github.com/JudgeBox-V10/JudgeBox/issues/16)
 - [Issue #76 — TECH-34](https://github.com/JudgeBox-V10/JudgeBox/issues/76)
 - [Issue #77 — TECH-35](https://github.com/JudgeBox-V10/JudgeBox/issues/77)
-- [CI run #102](https://github.com/JudgeBox-V10/JudgeBox/actions/runs/102)
+- [CI run #102](https://github.com/JudgeBox-V10/JudgeBox/actions/runs/49947492663)
 
 ## 11. Conclusion
 
