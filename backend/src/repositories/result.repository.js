@@ -1,5 +1,5 @@
 const ALLOWED_VERDICTS = new Set(["AC", "WA", "CE", "TLE", "RE", "IE"]);
-function safeInteger(value) { return Number.isSafeInteger(value) && value >= 0 ? value : null; }
+function safeInteger(value) { if (value === null || value === undefined) return null; const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : null; }
 function boundedText(value, maxBytes) {
   if (typeof value !== "string") return null;
   if (Buffer.byteLength(value, "utf8") <= maxBytes) return value;
@@ -35,6 +35,19 @@ function createResultRepository(pool) {
         await client.query("COMMIT"); return { duplicate: false };
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
       finally { client.release(); }
+    },
+    async listPublicForOwnedSubmission(submissionId, userId) {
+      const { rows } = await pool.query(`SELECT er.verdict, er.execution_time_ms, er.memory_bytes
+        FROM evaluation_results er
+        JOIN submissions s ON s.id = er.submission_id
+        WHERE er.submission_id = $1 AND s.user_id = $2
+        ORDER BY er.created_at ASC, er.id ASC`, [submissionId, userId]);
+      return rows.map((row, index) => ({
+        test: index + 1,
+        verdict: row.verdict,
+        executionTimeMs: safeInteger(row.execution_time_ms),
+        memoryBytes: safeInteger(row.memory_bytes),
+      }));
     },
   };
 }
