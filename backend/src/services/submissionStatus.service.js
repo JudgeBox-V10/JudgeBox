@@ -17,7 +17,13 @@ function createSubmissionStatusService({ submissionRepository, resultRepository 
       if (!["COMPLETED", "FAILED"].includes(submission.status)) {
         return { pending: true, submission: { id: submission.id, status: submission.status, verdict: submission.verdict } };
       }
-      const testResults = await resultRepository.listPublicForOwnedSubmission(submission.id, userId);
+      const storedResults = await resultRepository.listPublicForOwnedSubmission(submission.id, userId);
+      const testResults = storedResults.map((item, index) => ({
+        test: index + 1,
+        verdict: item.verdict,
+        executionTimeMs: Number.isSafeInteger(item.executionTimeMs) && item.executionTimeMs >= 0 ? item.executionTimeMs : null,
+        memoryBytes: Number.isSafeInteger(item.memoryBytes) && item.memoryBytes >= 0 ? item.memoryBytes : null,
+      }));
       const executionTimes = testResults.map(item => item.executionTimeMs).filter(Number.isSafeInteger);
       const memoryValues = testResults.map(item => item.memoryBytes).filter(Number.isSafeInteger);
       return { pending: false,
