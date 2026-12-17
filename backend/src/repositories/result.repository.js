@@ -29,8 +29,9 @@ function createResultRepository(pool) {
             boundedText(item.actualOutput, 1024 * 1024), boundedText(item.compilerDiagnostics, 64 * 1024), boundedText(item.runtimeDiagnostics, 64 * 1024),
           ]);
         }
+        const terminalStatus = result.internalFailure || result.verdict === "IE" ? "FAILED" : "COMPLETED";
         await client.query("UPDATE submissions SET verdict = $2, status = $3, completed_at = NOW() WHERE id = $1 AND status NOT IN ('COMPLETED', 'FAILED')",
-          [submissionId, result.verdict, result.internalFailure ? "FAILED" : "COMPLETED"]);
+          [submissionId, result.verdict, terminalStatus]);
         await client.query("COMMIT"); return { duplicate: false };
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
       finally { client.release(); }

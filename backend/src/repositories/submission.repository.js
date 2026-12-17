@@ -7,10 +7,10 @@ function createSubmissionRepository(pool) {
         const problem = await client.query("SELECT id FROM problems WHERE id = $1", [problemId]);
         if (!problem.rows.length) { await client.query("ROLLBACK"); return { notFound: true }; }
         if (idempotencyKey) {
-          const existing = await client.query("SELECT id, user_id, problem_id, status, verdict, created_at FROM submissions WHERE user_id = $1 AND idempotency_key = $2", [userId, idempotencyKey]);
+          const existing = await client.query("SELECT id, user_id, problem_id, source_code, status, verdict, created_at FROM submissions WHERE user_id = $1 AND idempotency_key = $2", [userId, idempotencyKey]);
           if (existing.rows.length) {
             const row = existing.rows[0];
-            if (row.problem_id !== problemId) { await client.query("ROLLBACK"); return { conflict: true }; }
+            if (row.problem_id !== problemId || row.source_code !== sourceCode) { await client.query("ROLLBACK"); return { conflict: true }; }
             await client.query("COMMIT"); return { submission: row, duplicate: true };
           }
         }
@@ -21,8 +21,9 @@ function createSubmissionRepository(pool) {
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         if (error.code === "23505" && idempotencyKey) {
-          const { rows } = await pool.query("SELECT id, user_id, problem_id, status, verdict, created_at FROM submissions WHERE user_id = $1 AND idempotency_key = $2", [userId, idempotencyKey]);
-          if (rows[0]) return { submission: rows[0], duplicate: true };
+          const { rows } = await pool.query("SELECT id, user_id, problem_id, source_code, status, verdict, created_at FROM submissions WHERE user_id = $1 AND idempotency_key = $2", [userId, idempotencyKey]);
+          if (rows[0] && rows[0].problem_id === problemId && rows[0].source_code === sourceCode) return { submission: rows[0], duplicate: true };
+          if (rows[0]) return { conflict: true };
         }
         throw error;
       } finally { client.release(); }
@@ -32,14 +33,17 @@ function createSubmissionRepository(pool) {
       return rows[0] || null;
     },
     async findPending(limit) {
-      const { rows } = await pool.query(`SELECT s.id, s.user_id, s.problem_id, s.source_code, s.language, s.status
-        FROM submissions s WHERE s.status IN ('QUEUED', 'COMPILING', 'RUNNING')
-        ORDER BY s.created_at ASC LIMIT $1`, [limit]);
+      const { rows } = await pool.query(`SELECT id, user_id, problem_id, source_code, language, status, daemon_accepted_at
+        FROM submissions WHERE status IN ('QUEUED', 'COMPILING', 'RUNNING')
+        ORDER BY created_at ASC LIMIT $1`, [limit]);
       return rows;
     },
     async getTrustedTestCases(problemId) {
       const { rows } = await pool.query("SELECT id, input, expected_output, position FROM test_cases WHERE problem_id = $1 ORDER BY position ASC", [problemId]);
       return rows;
+    },
+    async markDaemonAccepted(submissionId) {
+      await pool.query("UPDATE submissions SET daemon_accepted_at = COALESCE(daemon_accepted_at, NOW()) WHERE id = $1", [submissionId]);
     },
     async updateStatus(submissionId, status) {
       if (!["QUEUED", "COMPILING", "RUNNING", "COMPLETED", "FAILED"].includes(status)) throw new Error("Unsupported submission status.");

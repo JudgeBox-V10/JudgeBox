@@ -8,11 +8,12 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
     if (inFlight.has(job.id) || TERMINAL.has(job.status)) return;
     inFlight.add(job.id);
     try {
-      if (job.status === "QUEUED") {
+      if (!job.daemon_accepted_at) {
         const cases = await submissionRepository.getTrustedTestCases(job.problem_id);
         if (!cases.length) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
         await evaluationService.submitEvaluation({ submissionId: job.id, sourceCode: job.source_code, language: job.language,
           testCases: cases.map(testCase => ({ testCaseId: testCase.id, input: testCase.input, expectedOutput: testCase.expected_output })) });
+        await submissionRepository.markDaemonAccepted(job.id);
       }
       const result = await evaluationService.getEvaluationResult(job.id);
       if (!result) return;
@@ -20,6 +21,8 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
       if (result.status === "FAILED" && !result.verdict) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
       if (result.status === "COMPLETED" || result.verdict) await resultRepository.persistFinal(job.id, job.problem_id, result);
     } catch (error) {
+      // A stable submission UUID is the daemon idempotency key. If acknowledgement
+      // was lost, TECH-29 must deduplicate retries rather than execute twice.
       logger.error?.("Submission result collection failed", { submissionId: job.id, code: error.code || error.name });
     } finally { inFlight.delete(job.id); }
   }
