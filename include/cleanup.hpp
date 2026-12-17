@@ -4,6 +4,7 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <sys/types.h>
 #include <vector>
 
@@ -68,3 +69,7 @@ ResourceCleanupResult cleanup_resources(
     CleanupResources& resources,
     const std::function<bool()>& workspace_cleanup = {}
 );
+
+// Enumerate direct children of the calling single-threaded process.
+// The caller must still confirm ownership with waitid before signalling.
+bool list_direct_children(std::vector<pid_t>& children, std::string& error);

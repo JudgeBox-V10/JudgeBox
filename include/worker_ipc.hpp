@@ -29,6 +29,7 @@ namespace judgebox {
     struct IPCBuffer {
         std::string data;
         std::size_t offset = 0;
+        std::uint64_t maxFrameBytes = JudgeConfig{}.maxIpcMessageBytes;
     };
 
     // Convert a job into transferable data

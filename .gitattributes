@@ -1,0 +1,14 @@
+# Linux shell scripts
+*.sh text eol=lf
+
+# Test fixtures
+*.in text eol=lf
+*.out text eol=lf
+
+# JavaScript and YAML
+*.js text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Dockerfiles
+Dockerfile text eol=lf
