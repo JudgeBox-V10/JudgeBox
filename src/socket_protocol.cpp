@@ -238,7 +238,12 @@ std::string resultResponse(const Request& r,const EvaluationResult& v){
         ",\"verdict\":"+quote(verdict(v.verdict))+",\"verdict_description\":"+quote(description(v.verdict))+
         ",\"compilation_status\":"+quote(compilation(v.compilation.status))+
         ",\"execution_duration_ms\":"+num(v.execution.wallTimeMs)+",\"exit_code\":"+num(v.execution.exitCode)+
-        ",\"termination_signal\":"+num(v.execution.terminationSignal)+",\"actual_output\":"+quote(v.execution.stdoutData)+
+        ",\"termination_signal\":"+num(v.execution.terminationSignal)+
+        ",\"worker_id\":"+num(v.workerId)+",\"cpu_time_ms\":"+num(v.execution.cpuTimeMs)+
+        ",\"peak_memory_bytes\":"+num(v.execution.peakMemoryBytes)+",\"total_time_ms\":"+num(v.totalTimeMs)+
+        ",\"wall_time_exceeded\":"+(v.execution.wallTimeExceeded?"true":"false")+
+        ",\"cpu_time_exceeded\":"+(v.execution.cpuTimeExceeded?"true":"false")+
+        ",\"actual_output\":"+quote(v.execution.stdoutData)+
         ",\"compiler_diagnostics\":"+quote(v.compilation.diagnostics)+",\"runtime_diagnostics\":"+quote(v.execution.stderrData)+
         ",\"output_encoding_loss\":"+((validUtf8(v.execution.stdoutData)&&validUtf8(v.execution.stderrData)&&validUtf8(v.compilation.diagnostics))?"false":"true")+
         ",\"stdout_truncated\":"+(v.execution.stdoutTruncated?"true":"false")+

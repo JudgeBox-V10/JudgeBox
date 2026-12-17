@@ -122,13 +122,13 @@ IPCStatus ioError(std::string& error, const char* action,int code) {
 bool serializeJob(const Job& j,std::string& payload,std::string& error) {
     error.clear(); Writer w;
     w.str(j.id);w.str(j.sourcePath);w.str(j.language);w.str(j.input);w.opt(j.expectedOutput);
-    writeLimits(w,j.limits);w.str(j.workspacePath);w.en(j.status);w.u(j.submittedAtMs);
+    writeLimits(w,j.limits);w.str(j.workspacePath);w.en(j.status);w.u(j.submittedAtMs);w.opt(j.compileTimeoutMs);
     payload=std::move(w.data);return true;
 }
 bool deserializeJob(const std::string& payload,Job& j,std::string& error) {
     error.clear();Reader r{payload};Job value;
     value.id=r.str();value.sourcePath=r.str();value.language=r.str();value.input=r.str();r.opt(value.expectedOutput);
-    readLimits(r,value.limits);value.workspacePath=r.str();r.en(value.status,JobStatus::FAILED);value.submittedAtMs=r.u();
+    readLimits(r,value.limits);value.workspacePath=r.str();r.en(value.status,JobStatus::FAILED);value.submittedAtMs=r.u();r.opt(value.compileTimeoutMs);
     if(!r.complete()) return bad(error,"Invalid job payload.");
     j=std::move(value);return true;
 }
