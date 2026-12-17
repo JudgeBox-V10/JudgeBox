@@ -60,8 +60,8 @@ test('PostgreSQL schema, seed, relationships and persistence', {
     assert.equal(await require('bcryptjs').compare(env.SEED_STUDENT_PASSWORD, student.password_hash), true);
     const { rows: [problem] } = await pool.query('SELECT * FROM problems');
     const { rows: [fixture] } = await pool.query('SELECT * FROM test_cases');
-    assert.equal(fixture.input, '4 6\\n');
-    assert.equal(fixture.expected_output, '10\\n');
+    assert.equal(fixture.input, '4 6\n');
+    assert.equal(fixture.expected_output, '10\n');
     await assert.rejects(pool.query('INSERT INTO users(name,email,password_hash,role) VALUES ($1,$2,$3,$4)',
       ['Duplicate', student.email.toUpperCase(), 'hash', 'student']), { code: '23505' });
     await assert.rejects(pool.query("INSERT INTO users(name,email,password_hash,role) VALUES ('Wrong','wrong@example.test','hash','admin')"), { code: '23514' });
