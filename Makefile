@@ -272,3 +272,13 @@ test-socket-protocol: $(BUILD_DIR)/test_socket_protocol
 
 test-socket-server: $(BUILD_DIR)/test_socket_server
 	timeout 15s ./$(BUILD_DIR)/test_socket_server
+
+# TECH-26 concurrent connection manager
+.PHONY: test-socket-connections
+test: test-socket-connections
+SOCKET_CONNECTION_TEST_SRC := tests/test_socket_connections.cpp src/socket_event_loop.cpp src/socket_connection.cpp src/socket_server.cpp src/socket_protocol.cpp
+$(BUILD_DIR)/test_socket_connections: $(SOCKET_CONNECTION_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(SOCKET_CONNECTION_TEST_SRC) $(LDLIBS) -o $@
+test-socket-connections: $(BUILD_DIR)/test_socket_connections
+	timeout 20s ./$(BUILD_DIR)/test_socket_connections
