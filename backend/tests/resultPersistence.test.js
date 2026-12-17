@@ -19,7 +19,7 @@ test("collector submits trusted DB test cases and has bounded batch settings", a
   };
   const collector = createResultCollector({ submissionRepository: repository, resultRepository: { async persistFinal() {} },
     evaluationService: { async submitEvaluation(payload) { request = payload; }, async getEvaluationResult() { return null; } },
-    intervalMs: 100000, batchSize: 5, concurrency: 1, logger: { error() {} } });
+    intervalMs: 60000, batchSize: 5, concurrency: 1, logger: { error() {} } });
   collector.start(); await new Promise(resolve => setTimeout(resolve, 20)); await collector.stop();
   assert.equal(request.testCases[0].expectedOutput, "1");
   assert.throws(() => createResultCollector({ submissionRepository: repository, resultRepository: {}, evaluationService: {}, batchSize: 101 }), /batchSize/);
