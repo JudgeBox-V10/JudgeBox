@@ -14,6 +14,6 @@ function unavailable() {
 const evaluationService = {
   wake() {},
   async submitEvaluation(payload) { if (!implementation) throw unavailable(); return implementation.submitEvaluation(payload); },
-  async getEvaluationResult(id) { if (!implementation) throw unavailable(); return implementation.getEvaluationResult(id); },
+  async getEvaluationResult(id, testCases) { if (!implementation) throw unavailable(); return implementation.getEvaluationResult(id, testCases); },
 };
 module.exports = { evaluationService, configureEvaluationService };
