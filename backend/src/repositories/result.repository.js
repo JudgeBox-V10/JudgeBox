@@ -1,0 +1,55 @@
+const ALLOWED_VERDICTS = new Set(["AC", "WA", "CE", "TLE", "RE", "IE"]);
+function safeInteger(value) { if (value === null || value === undefined) return null; const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : null; }
+function boundedText(value, maxBytes) {
+  if (typeof value !== "string") return null;
+  if (Buffer.byteLength(value, "utf8") <= maxBytes) return value;
+  return Buffer.from(value, "utf8").subarray(0, maxBytes).toString("utf8");
+}
+function createResultRepository(pool) {
+  return {
+    async persistFinal(submissionId, problemId, result) {
+      if (!result || !ALLOWED_VERDICTS.has(result.verdict)) throw new Error("Evaluation service returned an unsupported verdict.");
+      const testResults = Array.isArray(result.testResults) ? result.testResults : [];
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const { rows } = await client.query("SELECT id, status FROM submissions WHERE id = $1 AND problem_id = $2 FOR UPDATE", [submissionId, problemId]);
+        if (!rows.length) throw new Error("Submission no longer exists.");
+        if (["COMPLETED", "FAILED"].includes(rows[0].status)) { await client.query("COMMIT"); return { duplicate: true }; }
+        for (const item of testResults) {
+          if (!item.testCaseId || !ALLOWED_VERDICTS.has(item.verdict || result.verdict)) throw new Error("Evaluation service returned an invalid test result.");
+          await client.query(`INSERT INTO evaluation_results
+            (submission_id, test_case_id, problem_id, verdict, execution_time_ms, memory_bytes, exit_code, termination_signal, actual_output, compiler_diagnostics, runtime_diagnostics)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+            ON CONFLICT (submission_id, test_case_id) DO NOTHING`, [
+            submissionId, item.testCaseId, problemId, item.verdict || result.verdict,
+            safeInteger(item.executionTimeMs), safeInteger(item.memoryBytes),
+            Number.isInteger(item.exitCode) ? item.exitCode : null,
+            Number.isInteger(item.terminationSignal) && item.terminationSignal > 0 ? item.terminationSignal : null,
+            boundedText(item.actualOutput, 1024 * 1024), boundedText(item.compilerDiagnostics, 64 * 1024), boundedText(item.runtimeDiagnostics, 64 * 1024),
+          ]);
+        }
+        const terminalStatus = result.internalFailure || result.verdict === "IE" ? "FAILED" : "COMPLETED";
+        await client.query("UPDATE submissions SET verdict = $2, status = $3, completed_at = NOW() WHERE id = $1 AND status NOT IN ('COMPLETED', 'FAILED')",
+          [submissionId, result.verdict, terminalStatus]);
+        await client.query("COMMIT"); return { duplicate: false };
+      } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
+      finally { client.release(); }
+    },
+    async listPublicForOwnedSubmission(submissionId, userId) {
+      const { rows } = await pool.query(`SELECT er.verdict, er.execution_time_ms, er.memory_bytes, tc.position
+        FROM evaluation_results er
+        JOIN submissions s ON s.id = er.submission_id
+        JOIN test_cases tc ON tc.id = er.test_case_id AND tc.problem_id = er.problem_id
+        WHERE er.submission_id = $1 AND s.user_id = $2 AND tc.is_hidden = FALSE
+        ORDER BY tc.position ASC, er.id ASC`, [submissionId, userId]);
+      return rows.map((row, index) => ({
+        test: safeInteger(row.position) || index + 1,
+        verdict: row.verdict,
+        executionTimeMs: safeInteger(row.execution_time_ms),
+        memoryBytes: safeInteger(row.memory_bytes),
+      }));
+    },
+  };
+}
+module.exports = { createResultRepository, ALLOWED_VERDICTS };
