@@ -19,7 +19,7 @@ Both endpoints require the existing verified session and student role. Ownership
 - `GET /api/submissions/:id/status` returns lifecycle status, verdict and timestamps.
 - `GET /api/submissions/:id/result` returns the current pending state or a completed summary with verdicts and available execution/memory measurements.
 
-The result response deliberately excludes hidden test inputs, expected output, actual output, compiler/runtime diagnostics, exit paths and internal filesystem paths. Test cases are represented by sequence number only.
+The result response deliberately excludes hidden test inputs, expected output, actual output, hidden-test verdicts, compiler/runtime diagnostics, exit paths and internal filesystem paths. Only non-hidden test results are returned, ordered by their configured test-case position; gaps in numbering are preserved when hidden tests occur between public cases.
 
 ## Verification
 
