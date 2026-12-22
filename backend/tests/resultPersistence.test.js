@@ -24,3 +24,41 @@ test("collector submits trusted DB test cases and has bounded batch settings", a
   assert.equal(request.testCases[0].expectedOutput, "1");
   assert.throws(() => createResultCollector({ submissionRepository: repository, resultRepository: {}, evaluationService: {}, batchSize: 101 }), /batchSize/);
 });
+
+test("collector restores trusted case IDs before persisting a result after restart", async () => {
+  let persisted;
+  let receivedCases;
+  const cases = [
+    { id: "tc-a", input: "2", expected_output: "4" },
+    { id: "tc-b", input: "3", expected_output: "6" },
+  ];
+  const repository = {
+    async findPending() {
+      return [{ id: "sub-restarted", problem_id: "problem-1", source_code: "int main(){}",
+        language: "cpp", status: "RUNNING", daemon_accepted_at: new Date().toISOString() }];
+    },
+    async getTrustedTestCases() { return cases; },
+    async updateStatus() {},
+  };
+  const collector = createResultCollector({
+    submissionRepository: repository,
+    resultRepository: { async persistFinal(id, problemId, result) { persisted = { id, problemId, result }; } },
+    evaluationService: {
+      async submitEvaluation() { assert.fail("accepted daemon jobs must not be resubmitted after restart"); },
+      async getEvaluationResult(id, trustedCases) {
+        assert.equal(id, "sub-restarted");
+        receivedCases = trustedCases;
+        return {
+          status: "COMPLETED", verdict: "AC",
+          testResults: trustedCases.map((item) => ({ testCaseId: item.testCaseId, verdict: "AC" })),
+        };
+      },
+    },
+    intervalMs: 60000, batchSize: 5, concurrency: 1, logger: { error() {} },
+  });
+  collector.start();
+  await new Promise(resolve => setTimeout(resolve, 25));
+  await collector.stop();
+  assert.deepEqual(receivedCases.map(item => item.testCaseId), ["tc-a", "tc-b"]);
+  assert.deepEqual(persisted.result.testResults.map(item => item.testCaseId), ["tc-a", "tc-b"]);
+});
