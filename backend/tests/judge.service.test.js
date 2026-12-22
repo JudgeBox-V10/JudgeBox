@@ -1,0 +1,64 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { createBackendEvaluationAdapter } = require("../src/services/judge.service");
+
+test("adapter forwards trusted multi-test submissions to the judge service", async () => {
+  let sent;
+  const adapter = createBackendEvaluationAdapter({
+    async submit(payload) { sent = payload; return { submissionId: payload.submissionId, status: "QUEUED" }; },
+  });
+  const cases = [{ testCaseId: "tc-1", input: "2", expectedOutput: "4" }];
+  const accepted = await adapter.submitEvaluation({ submissionId: "sub-1", sourceCode: "int main(){}", language: "cpp", testCases: cases });
+  assert.equal(accepted.status, "QUEUED");
+  assert.equal(sent.testCases[0].testCaseId, "tc-1");
+});
+
+test("adapter recovers daemon duplicate submissions after backend restart", async () => {
+  const duplicate = Object.assign(new Error("already exists"), { code: "DUPLICATE_SUBMISSION" });
+  const adapter = createBackendEvaluationAdapter({
+    async submit() { throw duplicate; },
+    async getStatus(id) { return { submissionId: id, status: "RUNNING" }; },
+  });
+  const accepted = await adapter.submitEvaluation({ submissionId: "sub-retry" });
+  assert.deepEqual(accepted, { submissionId: "sub-retry", status: "RUNNING", duplicate: true });
+});
+
+test("adapter maps daemon per-test results to trusted PostgreSQL case IDs", async () => {
+  const adapter = createBackendEvaluationAdapter({
+    async getStatus() { return { status: "COMPLETED" }; },
+    async getResult() {
+      return {
+        status: "COMPLETED", verdict: "WA", compilation: { diagnostics: "" },
+        testCases: [
+          { verdict: "AC", durationMs: 2, peakMemoryBytes: 4096, exitCode: 0, terminationSignal: null },
+          { verdict: "WA", durationMs: 3, peakMemoryBytes: 4096, exitCode: 0, terminationSignal: null },
+        ],
+      };
+    },
+  });
+  const result = await adapter.getEvaluationResult("sub-2", [
+    { testCaseId: "tc-1" }, { testCaseId: "tc-2" },
+  ]);
+  assert.equal(result.verdict, "WA");
+  assert.deepEqual(result.testResults.map((item) => item.testCaseId), ["tc-1", "tc-2"]);
+  assert.deepEqual(result.testResults.map((item) => item.verdict), ["AC", "WA"]);
+  assert.equal(result.testResults[1].executionTimeMs, 3);
+});
+
+test("adapter does not persist daemon results with mismatched trusted test cases", async () => {
+  const adapter = createBackendEvaluationAdapter({
+    async getStatus() { return { status: "COMPLETED" }; },
+    async getResult() { return { status: "COMPLETED", verdict: "AC", compilation: {}, testCases: [{ index: 0, verdict: "AC" }] }; },
+  });
+  await assert.rejects(adapter.getEvaluationResult("sub-3", []), (error) => error.code === "INVALID_TEST_CASE_MAPPING");
+});
+
+test("adapter returns intermediate daemon states without requesting a final result", async () => {
+  let requestedResult = false;
+  const adapter = createBackendEvaluationAdapter({
+    async getStatus() { return { status: "COMPILING" }; },
+    async getResult() { requestedResult = true; },
+  });
+  assert.deepEqual(await adapter.getEvaluationResult("sub-4", []), { status: "COMPILING" });
+  assert.equal(requestedResult, false);
+});
