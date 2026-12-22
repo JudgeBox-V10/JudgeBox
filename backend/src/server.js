@@ -1,5 +1,6 @@
 const app = require("./app");
 const env = require("./config/env");
+const judge = require("./services/judge.service");
 const { closePool } = require("./config/database");
 const { getResultCollector } = require("./services/resultCollector.runtime");
 
@@ -17,8 +18,10 @@ async function shutdown(signal) {
   try {
     await collector.stop();
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    judge.close();
     await closePool();
   } catch (error) {
+    judge.close();
     console.error("Error during backend shutdown:", error.code || error.name);
     process.exitCode = 1;
   }
