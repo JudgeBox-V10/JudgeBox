@@ -133,16 +133,16 @@ int main(){
     // A single submission can carry multiple independent test inputs.
     Request multi;multi.type=RequestType::Submit;multi.submissionId="external-multi";
     multi.language="cpp";
-    multi.sourceCode="#include <iostream>\\nint main(){int n;std::cin>>n;std::cout<<n*2;}\\n";
+    multi.sourceCode="#include <iostream>\nint main(){int n;std::cin>>n;std::cout<<n*2;}\n";
     multi.testCases={{"2","4"},{"3","7"},{"4","8"}};
     contains(call(b,daemon,multi),"SUBMIT_ACK");
     const auto multiResult=finalResult(b,daemon,"external-multi");
-    contains(multiResult,"\\"verdict\\":\\"WA\\"");
-    contains(multiResult,"\\"test_case_count\\":3");
-    contains(multiResult,"\\"test_cases\\":[");
-    contains(multiResult,"\\"index\\":0,\\"verdict\\":\\"AC\\"");
-    contains(multiResult,"\\"index\\":1,\\"verdict\\":\\"WA\\"");
-    contains(multiResult,"\\"index\\":2,\\"verdict\\":\\"AC\\"");
+    contains(multiResult,"\"verdict\":\"WA\"");
+    contains(multiResult,"\"test_case_count\":3");
+    contains(multiResult,"\"test_cases\":[");
+    contains(multiResult,"\"index\":0,\"verdict\":\"AC\"");
+    contains(multiResult,"\"index\":1,\"verdict\":\"WA\"");
+    contains(multiResult,"\"index\":2,\"verdict\":\"AC\"");
     contains(call(b,daemon,ac),"DUPLICATE_SUBMISSION");
     auto active=submit("shutdown-job","int main(){for(;;){}}","");
     contains(call(b,daemon,active),"SUBMIT_ACK");
