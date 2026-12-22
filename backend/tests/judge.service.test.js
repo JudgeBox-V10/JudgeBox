@@ -44,7 +44,9 @@ test("adapter maps daemon per-test results to trusted PostgreSQL case IDs", asyn
   assert.deepEqual(result.testResults.map((item) => item.testCaseId), ["tc-1", "tc-2"]);
   assert.deepEqual(result.testResults.map((item) => item.verdict), ["AC", "WA"]);
   assert.equal(result.testResults[1].executionTimeMs, 3);
-  assert.equal(result.testResults[1].actualOutput, "3");
+  // Only the first test's captured output is available in the daemon response.
+  assert.equal(result.testResults[0].actualOutput, "3");
+  assert.equal(result.testResults[1].actualOutput, "");
 });
 
 test("adapter maps compile errors to trusted cases when daemon has no per-test results", async () => {

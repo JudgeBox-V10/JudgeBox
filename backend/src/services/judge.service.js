@@ -42,8 +42,10 @@ function createBackendEvaluationAdapter(judge) {
         throw error;
       }
 
+      // The daemon exposes captured output only for the first test case in its
+      // legacy top-level result fields. Never attribute that output to later cases.
       const testResults = compilationFailed || internalFailureWithoutCaseResults
-        ? trustedTestCases.map((item) => ({
+        ? trustedTestCases.map((item, index) => ({
             testCaseId: item.testCaseId,
             verdict: result.verdict,
             executionTimeMs: null,
@@ -51,8 +53,8 @@ function createBackendEvaluationAdapter(judge) {
             exitCode: null,
             terminationSignal: null,
             compilerDiagnostics: result.compilation.diagnostics,
-            actualOutput: result.execution.stdout,
-            runtimeDiagnostics: result.execution.stderr,
+            actualOutput: index === 0 ? result.execution.stdout : "",
+            runtimeDiagnostics: index === 0 ? result.execution.stderr : "",
           }))
         : result.testCases.map((item, index) => ({
             testCaseId: trustedTestCases[index].testCaseId,
@@ -62,8 +64,8 @@ function createBackendEvaluationAdapter(judge) {
             exitCode: item.exitCode,
             terminationSignal: item.terminationSignal,
             compilerDiagnostics: result.compilation.diagnostics,
-            actualOutput: result.execution.stdout,
-            runtimeDiagnostics: result.execution.stderr,
+            actualOutput: index === 0 ? result.execution.stdout : "",
+            runtimeDiagnostics: index === 0 ? result.execution.stderr : "",
           }));
 
       return {
