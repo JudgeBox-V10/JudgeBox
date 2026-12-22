@@ -5,7 +5,7 @@ const { applyMigrations } = require('../scripts/migrate');
 const { seedDevelopment } = require('../scripts/seed');
 const { createPool } = require('../src/config/database');
 
-test('migration runner commits all five migrations and skips already applied files', async () => {
+test('migration runner commits all six migrations and skips already applied files', async () => {
   const ledger = [];
   const calls = [];
   const client = {
@@ -18,9 +18,9 @@ test('migration runner commits all five migrations and skips already applied fil
     release() { calls.push('RELEASE'); }
   };
   const pool = { connect: async () => client };
-  assert.equal(await applyMigrations(pool), 5);
+  assert.equal(await applyMigrations(pool), 6);
   assert.equal(await applyMigrations(pool), 0);
-  assert.equal(ledger.length, 5);
+  assert.equal(ledger.length, 6);
   assert.equal(calls.filter(call => call === 'COMMIT').length, 2);
   ledger[0].checksum = 'changed';
   await assert.rejects(applyMigrations(pool), /missing or changed/);
@@ -48,8 +48,14 @@ test('PostgreSQL schema, seed, relationships and persistence', {
     await admin.query('CREATE SCHEMA ' + schema);
     created = true;
     pool = createPool(url, { options: '-c search_path=' + schema });
-    assert.equal(await applyMigrations(pool), 5);
+    assert.equal(await applyMigrations(pool), 6);
     assert.equal(await applyMigrations(pool), 0);
+    const { rows: columns } = await pool.query(`SELECT column_name FROM information_schema.columns
+      WHERE table_schema = $1 AND table_name = 'problems'`, [schema]);
+    const columnNames = columns.map((row) => row.column_name);
+    for (const name of ['difficulty', 'input_specification', 'output_specification', 'problem_constraints', 'creator_id', 'status', 'updated_at']) {
+      assert.ok(columnNames.includes(name), `problem column ${name} exists`);
+    }
     const env = { NODE_ENV: 'development', SEED_STUDENT_PASSWORD: randomUUID(), SEED_INSTRUCTOR_PASSWORD: randomUUID() };
     await seedDevelopment(pool, env);
     await seedDevelopment(pool, env);
@@ -62,6 +68,11 @@ test('PostgreSQL schema, seed, relationships and persistence', {
     const { rows: [fixture] } = await pool.query('SELECT * FROM test_cases');
     assert.equal(fixture.input, '4 6\n');
     assert.equal(fixture.expected_output, '10\n');
+    assert.equal(problem.status, 'DRAFT');
+    assert.equal(problem.difficulty, 'Easy');
+    await assert.rejects(pool.query("UPDATE problems SET difficulty='Impossible' WHERE id=$1", [problem.id]), { code: '23514' });
+    await assert.rejects(pool.query('UPDATE problems SET time_limit_ms=9 WHERE id=$1', [problem.id]), { code: '23514' });
+    await assert.rejects(pool.query('UPDATE problems SET memory_limit_bytes=1572864 WHERE id=$1', [problem.id]), { code: '23514' });
     await assert.rejects(pool.query('INSERT INTO users(name,email,password_hash,role) VALUES ($1,$2,$3,$4)',
       ['Duplicate', student.email.toUpperCase(), 'hash', 'student']), { code: '23505' });
     await assert.rejects(pool.query("INSERT INTO users(name,email,password_hash,role) VALUES ('Wrong','wrong@example.test','hash','admin')"), { code: '23514' });
