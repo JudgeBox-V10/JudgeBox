@@ -35,8 +35,6 @@ int main(){
     require(decodeRequest(multiJson,multiDecoded,error),"multi-test request decoding");
     require(multiDecoded.testCases.size()==2&&multiDecoded.testCases[0].input=="1"&&
             multiDecoded.testCases[1].expectedOutput=="4","multi-test request roundtrip");
-    reject(R"({"version":1,"type":"SUBMIT_REQUEST","request_id":"r","submission_id":"j","payload":{"language":"cpp","source_code":"x","test_cases":[{"input":"1","expected_output":"1"}],"test_input":"","expected_output":""}})","INVALID_REQUEST");
-    reject(R"({"version":1,"type":"SUBMIT_REQUEST","request_id":"r","submission_id":"j","payload":{"language":"cpp","source_code":"x","test_cases":[]}})","INVALID_REQUEST");
     std::string frame;
     require(encodeFrame(json,frame,error),"encode frame");
     require(frame.size()==json.size()+4&&static_cast<unsigned char>(frame[3])==json.size()%256,
@@ -58,6 +56,8 @@ int main(){
     auto reject=[&](const std::string& input,const std::string& code){
         require(!decodeRequest(input,decoded,error)&&error.code==code,"invalid request rejected");
     };
+    reject(R"({"version":1,"type":"SUBMIT_REQUEST","request_id":"r","submission_id":"j","payload":{"language":"cpp","source_code":"x","test_cases":[{"input":"1","expected_output":"1"}],"test_input":"","expected_output":""}})","INVALID_REQUEST");
+    reject(R"({"version":1,"type":"SUBMIT_REQUEST","request_id":"r","submission_id":"j","payload":{"language":"cpp","source_code":"x","test_cases":[]}})","INVALID_REQUEST");
     reject("{","INVALID_MESSAGE");
     reject(R"({"version":1,"version":1})","INVALID_MESSAGE");
     reject(R"({"version":2,"type":"PING","request_id":"r"})","UNSUPPORTED_VERSION");
