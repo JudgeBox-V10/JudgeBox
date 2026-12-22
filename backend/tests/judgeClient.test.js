@@ -152,3 +152,28 @@ test("closes partial decoder state on malformed or oversized responses", () => {
   assert.throws(() => decoder.push(header), /oversized/);
   assert.throws(() => decoder.push(Buffer.alloc(0)), /closed/);
 });
+
+test("serializes multi-test submissions in the daemon socket protocol", unixSocketOnly, async () => {
+  let received;
+  const server = await mockServer((request, socket) => {
+    received = request;
+    socket.write(encodeFrame({
+      version: 1, type: "SUBMIT_ACK", request_id: request.request_id,
+      submission_id: request.submission_id, status: "ACCEPTED", payload: { job_state: "QUEUED" },
+    }));
+  });
+  const client = new JudgeClient({ socketPath: server.socketPath, timeoutMs: 500 });
+  try {
+    const ack = await client.submit({
+      submissionId: "multi-client",
+      sourceCode: "int main(){}",
+      testCases: [{ input: "2", expectedOutput: "4" }, { input: "3", expectedOutput: "6" }],
+    });
+    assert.equal(ack.type, "SUBMIT_ACK");
+    assert.deepEqual(received.payload.test_cases, [
+      { input: "2", expected_output: "4" },
+      { input: "3", expected_output: "6" },
+    ]);
+    assert.equal(Object.hasOwn(received.payload, "test_input"), false);
+  } finally { client.close(); await server.close(); }
+});
