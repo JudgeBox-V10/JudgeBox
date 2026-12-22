@@ -1,8 +1,12 @@
 const { getPool } = require("../config/database");
 const { createSubmissionRepository } = require("../repositories/submission.repository");
 const { createResultRepository } = require("../repositories/result.repository");
-const { evaluationService } = require("./evaluation.service");
+const { evaluationService, configureEvaluationService } = require("./evaluation.service");
+const { evaluationService: daemonEvaluationService } = require("./judge.service");
 const { createResultCollector } = require("./resultCollector.service");
+
+// The concrete TECH-29 socket adapter is supplied by the stacked dependency branch.
+if (daemonEvaluationService) configureEvaluationService(daemonEvaluationService);
 
 let collector;
 function getResultCollector() {
