@@ -117,7 +117,7 @@ jobs:
           TEST_DATABASE_URL: postgresql://judgebox_test:ci-only-password@localhost:5432/judgebox_test
 
   frontend:
-    name: Frontend build
+    name: Frontend checks
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -127,6 +127,10 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+        working-directory: frontend
+      - run: npm test
+        working-directory: frontend
+      - run: npm run lint
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
