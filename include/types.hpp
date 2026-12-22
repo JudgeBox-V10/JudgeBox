@@ -6,7 +6,6 @@
 #include <optional>
 #include <sys/types.h>
 #include <vector>
-#include <vector>
 
 namespace judgebox {
 
@@ -85,14 +84,8 @@ namespace judgebox {
        std::optional<std::string> expectedOutput;
    };
 
-// Per-test execution outcome; compilation is shared by the complete job.
-   struct TestCaseResult {
-       std::size_t index = 0;
-       Verdict verdict = Verdict::PENDING;
-       ExecutionResult execution;
-   };
-
-// Represents an individual programming submission\n   struct Job {
+// Represents an individual programming submission
+   struct Job {
 
        std::string id;
 
@@ -174,6 +167,13 @@ namespace judgebox {
    };
 
 
+// Per-test execution outcome; compilation is shared by the complete job.
+   struct TestCaseResult {
+       std::size_t index = 0;
+       Verdict verdict = Verdict::PENDING;
+       ExecutionResult execution;
+   };
+
 // Complete evaluation result of a submission
    struct EvaluationResult {
 
@@ -236,7 +236,8 @@ namespace judgebox {
        // Submission admission limits (bytes).
        std::uint64_t maxSourceBytes = 1024ULL * 1024;
        std::uint64_t maxInputBytes = 1024ULL * 1024;
-       std::uint64_t maxExpectedOutputBytes = 1024ULL * 1024;\n       std::uint64_t maxTestCases = 100;
+       std::uint64_t maxExpectedOutputBytes = 1024ULL * 1024;
+       std::uint64_t maxTestCases = 100;
 
        // Maximum encoded worker IPC frame, including framing bytes.
        std::uint64_t maxIpcMessageBytes = 8ULL * 1024 * 1024;
