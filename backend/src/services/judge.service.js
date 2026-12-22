@@ -51,8 +51,11 @@ function createBackendEvaluationAdapter(judge) {
             exitCode: null,
             terminationSignal: null,
             compilerDiagnostics: result.compilation.diagnostics,
-            actualOutput: result.execution.stdout,
-            runtimeDiagnostics: result.execution.stderr,
+            // The daemon's v1 response exposes captured output only in the
+            // legacy top-level fields, which represent the first test case.
+            // Do not attribute that output to later test-case rows.
+            actualOutput: index === 0 ? result.execution.stdout : "",
+            runtimeDiagnostics: index === 0 ? result.execution.stderr : "",
           }))
         : result.testCases.map((item, index) => ({
             testCaseId: trustedTestCases[index].testCaseId,

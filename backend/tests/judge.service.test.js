@@ -43,8 +43,11 @@ test("adapter maps daemon per-test results to trusted PostgreSQL case IDs", asyn
   assert.equal(result.verdict, "WA");
   assert.deepEqual(result.testResults.map((item) => item.testCaseId), ["tc-1", "tc-2"]);
   assert.deepEqual(result.testResults.map((item) => item.verdict), ["AC", "WA"]);
+  assert.equal(result.testResults[0].actualOutput, "3");
+  assert.equal(result.testResults[0].runtimeDiagnostics, "");
   assert.equal(result.testResults[1].executionTimeMs, 3);
-  assert.equal(result.testResults[1].actualOutput, "3");
+  assert.equal(result.testResults[1].actualOutput, "");
+  assert.equal(result.testResults[1].runtimeDiagnostics, "");
 });
 
 test("adapter maps compile errors to trusted cases when daemon has no per-test results", async () => {
