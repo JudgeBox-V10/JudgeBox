@@ -45,15 +45,29 @@ bool validateJob(const Job& job, const JudgeConfig& config,
         return fail("Unsupported programming language: " + job.language);
     if (job.sourcePath.empty() || job.sourcePath.find('\0') != std::string::npos)
         return fail("Invalid source file path.");
-    if (!job.expectedOutput.has_value())
+    const bool multiTest = !job.testCases.empty();
+    if (!multiTest && !job.expectedOutput.has_value())
         return fail("Expected output is missing.");
     if (config.maxSourceBytes == 0 || config.maxInputBytes == 0 ||
-        config.maxExpectedOutputBytes == 0)
+        config.maxExpectedOutputBytes == 0 || config.maxTestCases == 0)
         return fail("Invalid submission size configuration.");
-    if (job.input.size() > config.maxInputBytes)
-        return fail("Test input exceeds the configured size limit.");
-    if (job.expectedOutput->size() > config.maxExpectedOutputBytes)
-        return fail("Expected output exceeds the configured size limit.");
+    if (!multiTest) {
+        if (job.input.size() > config.maxInputBytes)
+            return fail("Test input exceeds the configured size limit.");
+        if (job.expectedOutput->size() > config.maxExpectedOutputBytes)
+            return fail("Expected output exceeds the configured size limit.");
+    } else {
+        if (job.testCases.size() > config.maxTestCases)
+            return fail("Test case count exceeds the configured limit.");
+        for (const auto& test : job.testCases) {
+            if (!test.expectedOutput)
+                return fail("A test case is missing expected output.");
+            if (test.input.size() > config.maxInputBytes)
+                return fail("Test input exceeds the configured size limit.");
+            if (test.expectedOutput->size() > config.maxExpectedOutputBytes)
+                return fail("Expected output exceeds the configured size limit.");
+        }
+    }
 
     if (job.compileTimeoutMs && (!*job.compileTimeoutMs || *job.compileTimeoutMs > config.compileTimeoutMs))
         return fail("Invalid per-job compilation timeout.");
