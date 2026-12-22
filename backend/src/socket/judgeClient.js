@@ -151,7 +151,6 @@ class JudgeClient {
       : { test_input: testInput, expected_output: expectedOutput };
     return this.request("SUBMIT_REQUEST", submissionId, { language, source_code: sourceCode, ...testPayload, ...(limits ? { limits } : {}) });
   }
-  }
 
   getStatus(submissionId) { return this.request("STATUS_REQUEST", submissionId, {}, { retrySafe: true }); }
   getResult(submissionId) { return this.request("RESULT_REQUEST", submissionId, {}, { retrySafe: true }); }
