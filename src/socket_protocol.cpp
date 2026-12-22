@@ -198,10 +198,32 @@ bool decodeRequest(std::string_view json,Request& request,ProtocolError& e,std::
     if(request.type!=RequestType::Health&&!request.submissionId)return invalid("submission_id is required.");
     if(request.type==RequestType::Submit){
         if(!body||!strValue(body->get("language"),request.language)||request.language!="cpp"||
-           !strValue(body->get("source_code"),request.sourceCode)||request.sourceCode.empty()||
-           !strValue(body->get("test_input"),request.testInput)||!strValue(body->get("expected_output"),request.expectedOutput))
-            return invalid("Submission requires cpp language, nonempty source_code, test_input and expected_output strings.");
-        for(const auto& field:body->fields)if(field.first!="language"&&field.first!="source_code"&&field.first!="test_input"&&field.first!="expected_output"&&field.first!="limits")return invalid("Unknown submission payload field.");
+           !strValue(body->get("source_code"),request.sourceCode)||request.sourceCode.empty())
+            return invalid("Submission requires cpp language and nonempty source_code.");
+        const auto* testCases = body->get("test_cases");
+        const auto* legacyInput = body->get("test_input");
+        const auto* legacyExpected = body->get("expected_output");
+        if (testCases) {
+            if (testCases->kind != Value::Array || testCases->items.empty() || testCases->items.size() > 100)
+                return invalid("test_cases must contain between 1 and 100 test cases.");
+            for (const auto& item : testCases->items) {
+                if (item.kind != Value::Object) return invalid("Each test case must be an object.");
+                TestCase test;
+                if (!strValue(item.get("input"), test.input) ||
+                    !strValue(item.get("expected_output"), s))
+                    return invalid("Each test case requires input and expected_output strings.");
+                test.expectedOutput = s;
+                for (const auto& field : item.fields)
+                    if (field.first != "input" && field.first != "expected_output")
+                        return invalid("Unknown test case field.");
+                request.testCases.push_back(std::move(test));
+            }
+            if (legacyInput || legacyExpected) return invalid("Use either test_cases or the legacy single-test fields, not both.");
+        } else if (!strValue(legacyInput,request.testInput) ||
+                   !strValue(legacyExpected,request.expectedOutput)) {
+            return invalid("Submission requires test_cases or test_input and expected_output strings.");
+        }
+        for(const auto& field:body->fields)if(field.first!="language"&&field.first!="source_code"&&field.first!="test_input"&&field.first!="expected_output"&&field.first!="test_cases"&&field.first!="limits")return invalid("Unknown submission payload field.");
         if(auto limits=body->get("limits")){
             if(limits->kind!=Value::Object){setError(e,"INVALID_LIMITS","limits must be an object.");return false;}
             for(const auto& f:limits->fields){
@@ -220,7 +242,18 @@ bool decodeRequest(std::string_view json,Request& request,ProtocolError& e,std::
 std::string encodeRequest(const Request& r){
     std::string body="{}";
     if(r.type==RequestType::Submit){
-        body="{\"language\":"+quote(r.language)+",\"source_code\":"+quote(r.sourceCode)+",\"test_input\":"+quote(r.testInput)+",\"expected_output\":"+quote(r.expectedOutput)+",\"limits\":{";
+        body="{\"language\":"+quote(r.language)+",\"source_code\":"+quote(r.sourceCode);
+        if (!r.testCases.empty()) {
+            body+=",\"test_cases\":[";
+            for (std::size_t i=0;i<r.testCases.size();++i) {
+                if (i) body+=',';
+                body+="{\"input\":"+quote(r.testCases[i].input)+",\"expected_output\":"+quote(r.testCases[i].expectedOutput.value_or(""))+"}";
+            }
+            body+="]";
+        } else {
+            body+=",\"test_input\":"+quote(r.testInput)+",\"expected_output\":"+quote(r.expectedOutput);
+        }
+        body+=",\"limits\":{";
         bool first=true;for(const auto& f:r.limits){if(!first)body+=',';first=false;body+=quote(f.first)+":"+std::to_string(f.second);}body+="}}";
     }
     return envelope(typeName(r.type),r.requestId,r.submissionId)+",\"payload\":"+body+"}";
