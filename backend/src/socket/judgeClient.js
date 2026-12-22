@@ -145,8 +145,12 @@ class JudgeClient {
 
   health() { return this.request("HEALTH_REQUEST", null, {}, { retrySafe: true }); }
 
-  submit({ submissionId, sourceCode, language = "cpp", testInput = "", expectedOutput, limits }) {
-    return this.request("SUBMIT_REQUEST", submissionId, { language, source_code: sourceCode, test_input: testInput, expected_output: expectedOutput, ...(limits ? { limits } : {}) });
+  submit({ submissionId, sourceCode, language = "cpp", testInput = "", expectedOutput, testCases, limits }) {
+    const testPayload = Array.isArray(testCases)
+      ? { test_cases: testCases.map(({ input, expectedOutput: expected }) => ({ input, expected_output: expected })) }
+      : { test_input: testInput, expected_output: expectedOutput };
+    return this.request("SUBMIT_REQUEST", submissionId, { language, source_code: sourceCode, ...testPayload, ...(limits ? { limits } : {}) });
+  }
   }
 
   getStatus(submissionId) { return this.request("STATUS_REQUEST", submissionId, {}, { retrySafe: true }); }
