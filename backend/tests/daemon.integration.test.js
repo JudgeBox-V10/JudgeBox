@@ -4,6 +4,7 @@ const { randomUUID } = require("node:crypto");
 const { JudgeClient } = require("../src/socket/judgeClient");
 const { createEvaluationService } = require("../src/services/judgeEvaluation.service");
 const judge = require("../src/services/judge.service");
+const { createBackendEvaluationAdapter } = require("../src/services/judge.service");
 
 const socketPath = process.env.JUDGE_DAEMON_SOCKET_PATH;
 
@@ -64,14 +65,20 @@ test("TECH-29 multi-test integration: returns ordered per-case verdicts from the
   }));
   const submissionId = `tech29-multi-${randomUUID()}`;
   try {
-    const accepted = await service.submit({
+    const adapter = createBackendEvaluationAdapter(service);
+    const trustedTestCases = [
+      { testCaseId: "trusted-case-1" },
+      { testCaseId: "trusted-case-2" },
+      { testCaseId: "trusted-case-3" },
+    ];
+    const accepted = await adapter.submitEvaluation({
       submissionId,
       language: "cpp",
       sourceCode: "#include <iostream>\nint main(){int n; if(!(std::cin>>n)) return 2; std::cout << n*2;}\n",
       testCases: [
-        { input: "2", expectedOutput: "4" },
-        { input: "3", expectedOutput: "7" },
-        { input: "4", expectedOutput: "8" },
+        { testCaseId: "trusted-case-1", input: "2", expectedOutput: "4" },
+        { testCaseId: "trusted-case-2", input: "3", expectedOutput: "7" },
+        { testCaseId: "trusted-case-3", input: "4", expectedOutput: "8" },
       ],
     });
     assert.equal(accepted.status, "QUEUED");
@@ -85,11 +92,14 @@ test("TECH-29 multi-test integration: returns ordered per-case verdicts from the
     } while (Date.now() < deadline);
     assert.ok(status && ["COMPLETED", "FAILED"].includes(status.status), "multi-test daemon evaluation did not finish in time");
 
-    const result = await service.getResult(submissionId);
+    const result = await adapter.getEvaluationResult(submissionId, trustedTestCases);
     assert.equal(result.status, "COMPLETED");
     assert.equal(result.verdict, "WA");
-    assert.deepEqual(result.testCases.map((item) => item.verdict), ["AC", "WA", "AC"]);
-    assert.deepEqual(result.testCases.map((item) => item.index), [0, 1, 2]);
+    assert.deepEqual(result.testResults.map((item) => item.testCaseId), ["trusted-case-1", "trusted-case-2", "trusted-case-3"]);
+    assert.deepEqual(result.testResults.map((item) => item.verdict), ["AC", "WA", "AC"]);
+    assert.equal(result.testResults[0].actualOutput, "4");
+    assert.equal(result.testResults[1].actualOutput, "");
+    assert.equal(result.testResults[2].actualOutput, "");
   } finally {
     service.close();
   }
