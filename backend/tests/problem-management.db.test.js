@@ -31,7 +31,7 @@ test('TECH-46 migration upgrades existing data, persists problems and samples, a
     await admin.query(`CREATE SCHEMA ${schema}`);
     created = true;
     pool = createPool(process.env.TEST_DATABASE_URL, { options: `-c search_path=${schema}` });
-    assert.equal(await applyMigrations(pool, oldMigrationsDirectory), 5);
+    assert.equal(await applyMigrations(pool, oldMigrationsDirectory), 6);
 
     const seed = { NODE_ENV: 'development', SEED_STUDENT_PASSWORD: randomUUID(), SEED_INSTRUCTOR_PASSWORD: randomUUID() };
     await seedDevelopment(pool, seed);
