@@ -1,9 +1,11 @@
 #ifndef JUDGEBOX_TYPES_HPP
 #define JUDGEBOX_TYPES_HPP
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <optional>
 #include <sys/types.h>
+#include <vector>
 #include <vector>
 
 namespace judgebox {
@@ -77,7 +79,20 @@ namespace judgebox {
 
 
 
-// One trusted test input and its expected output. Limits are inherited from the job.\n   struct TestCase {\n       std::string input;\n       std::optional<std::string> expectedOutput;\n   };\n\n// Per-test execution outcome; compilation is shared by the complete job.\n   struct TestCaseResult {\n       std::size_t index = 0;\n       Verdict verdict = Verdict::PENDING;\n       ExecutionResult execution;\n   };\n\n// Represents an individual programming submission\n   struct Job {
+// One trusted test input and its expected output. Limits are inherited from the job.
+   struct TestCase {
+       std::string input;
+       std::optional<std::string> expectedOutput;
+   };
+
+// Per-test execution outcome; compilation is shared by the complete job.
+   struct TestCaseResult {
+       std::size_t index = 0;
+       Verdict verdict = Verdict::PENDING;
+       ExecutionResult execution;
+   };
+
+// Represents an individual programming submission\n   struct Job {
 
        std::string id;
 
@@ -88,6 +103,9 @@ namespace judgebox {
        std::string input;
 
        std::optional<std::string> expectedOutput;
+
+       // Empty preserves the original single-test input/expectedOutput contract.
+       std::vector<TestCase> testCases;
 
        ResourceLimits limits;
 
@@ -174,6 +192,9 @@ namespace judgebox {
        std::optional<std::uint64_t> totalTimeMs;
 
        std::string message;
+
+       // Ordered per-test results; execution mirrors the first case for compatibility.
+       std::vector<TestCaseResult> testCaseResults;
    };
 
 // Information maintained by the daemon about a worker
