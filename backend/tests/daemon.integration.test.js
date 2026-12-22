@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { JudgeClient } = require("../src/socket/judgeClient");
 const { createEvaluationService } = require("../src/services/evaluation.service");
+const judge = require("../src/services/judge.service");
 
 const socketPath = process.env.JUDGE_DAEMON_SOCKET_PATH;
 
@@ -18,6 +19,9 @@ test("TECH-25/26/27 integration: submits and retrieves a real C++ daemon result"
   }));
   const submissionId = `tech29-${randomUUID()}`;
   try {
+    const runtimeHealth = await judge.health();
+    assert.equal(runtimeHealth.ready, true, "JUDGE_SOCKET_PATH must configure the production judge service");
+
     const health = await service.health();
     assert.equal(health.type, "HEALTH_RESPONSE");
     assert.equal(health.status, "SUCCESS");
@@ -47,5 +51,6 @@ test("TECH-25/26/27 integration: submits and retrieves a real C++ daemon result"
     assert.equal(result.execution.stdout, "TECH29_OK");
   } finally {
     service.close();
+    judge.close();
   }
 });
