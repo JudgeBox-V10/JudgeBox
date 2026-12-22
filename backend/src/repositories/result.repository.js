@@ -1,5 +1,9 @@
 const ALLOWED_VERDICTS = new Set(["AC", "WA", "CE", "TLE", "RE", "IE"]);
-function safeInteger(value) { return Number.isSafeInteger(value) && value >= 0 ? value : null; }
+function safeInteger(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isSafeInteger(number) && number >= 0 ? number : null;
+}
 function boundedText(value, maxBytes) {
   if (typeof value !== "string") return null;
   if (Buffer.byteLength(value, "utf8") <= maxBytes) return value;
@@ -44,10 +48,10 @@ function createResultRepository(pool) {
         WHERE s.id = $1 AND s.user_id = $2 AND tc.is_hidden = FALSE
         ORDER BY tc.position ASC`, [submissionId, userId]);
       return rows.map(row => ({
-        test: Number.isSafeInteger(Number(row.position)) && Number(row.position) > 0 ? Number(row.position) : null,
+        test: safeInteger(row.position),
         verdict: ALLOWED_VERDICTS.has(row.verdict) ? row.verdict : "IE",
-        executionTimeMs: safeInteger(Number(row.execution_time_ms)),
-        memoryBytes: safeInteger(Number(row.memory_bytes)),
+        executionTimeMs: safeInteger(row.execution_time_ms),
+        memoryBytes: safeInteger(row.memory_bytes),
       }));
     },
   };
