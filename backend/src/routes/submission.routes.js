@@ -1,0 +1,14 @@
+const express = require("express");
+const { requireAuth, requireRole } = require("../auth");
+const { getPool } = require("../config/database");
+const { createSubmissionRepository } = require("../repositories/submission.repository");
+const { createSubmissionService } = require("../services/submission.service");
+const { evaluationService } = require("../services/evaluation.service");
+const { createSubmissionController } = require("../controllers/submission.controller");
+const router = express.Router();
+const pool = { query: (...args) => getPool().query(...args), connect: () => getPool().connect() };
+const service = createSubmissionService({ submissionRepository: createSubmissionRepository(pool), evaluationService });
+const controller = createSubmissionController({ submissionService: service });
+router.post("/", requireAuth(pool), requireRole("student"), controller.create);
+router.get("/:id/status", requireAuth(pool), controller.status);
+module.exports = router;
