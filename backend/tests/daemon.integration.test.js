@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { JudgeClient } = require("../src/socket/judgeClient");
-const { createEvaluationService } = require("../src/services/evaluation.service");
+const { createEvaluationService } = require("../src/services/judgeEvaluation.service");
 const judge = require("../src/services/judge.service");
 
 const socketPath = process.env.JUDGE_DAEMON_SOCKET_PATH;
