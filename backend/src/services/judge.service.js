@@ -3,7 +3,7 @@ const { JudgeClient } = require("../socket/judgeClient");
 const { createEvaluationService } = require("./evaluation.service");
 
 const client = env.judgeSocketPath
-  ? new JudgeClient({ socketPath: env.judgeSocketPath, timeoutMs: env.judgeTimeoutMs, connectRetries: env.judgeConnectRetries })
+  ? new JudgeClient({ socketPath: env.judgeSocketPath, timeoutMs: env.judgeTimeoutMs, connectTimeoutMs: env.judgeConnectTimeoutMs, connectRetries: env.judgeConnectRetries })
   : null;
 
 const evaluationService = client ? createEvaluationService(client) : null;

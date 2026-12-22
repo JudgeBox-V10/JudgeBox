@@ -83,6 +83,7 @@ Configure the following variables:
 | DATABASE_URL | Future database connection |
 | JUDGE_SOCKET_PATH | Unix domain socket path exposed by the judge daemon |
 | JUDGE_TIMEOUT_MS | Per-request daemon response timeout (default 5000) |
+| JUDGE_CONNECT_TIMEOUT_MS | Per-connection attempt timeout (default 1000) |
 | JUDGE_CONNECT_RETRIES | Bounded connection-establishment retry count (default 2) |
 
 Required environment variables must be configured before startup.

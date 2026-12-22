@@ -15,6 +15,25 @@ test("rejects invalid submission input before contacting daemon", async () => {
   await assert.rejects(service.submit({ submissionId: "../bad", sourceCode: "x", expectedOutput: "", testInput: "" }), /valid stable identifier/);
 });
 
+test("accepts only documented resource-limit fields and positive safe integers", async () => {
+  const service = createEvaluationService({ submit: async () => ({ type: "SUBMIT_ACK", status: "ACCEPTED", payload: { job_state: "QUEUED" } }) });
+  const common = { submissionId: "sub-limits", sourceCode: "int main(){}", testInput: "", expectedOutput: "" };
+  await service.submit({ ...common, limits: {
+    compilation_timeout_ms: 12000, cpu_time_seconds: 1, wall_time_ms: 2500,
+    memory_mib: 64, file_size_bytes: 1000000, max_file_descriptors: 32,
+  } });
+  for (const limits of [
+    { undocumented_limit: 4 },
+    { wall_time_ms: 0 },
+    { memory_mib: 1.5 },
+    { cpu_time_seconds: Number.MAX_SAFE_INTEGER + 1 },
+    null,
+    [],
+  ]) {
+    await assert.rejects(service.submit({ ...common, limits }), /limits|resource limit/);
+  }
+});
+
 test("maps daemon verdicts and preserves absent measurements", async () => {
   const service = createEvaluationService({ getResult: async () => ({ type: "RESULT_RESPONSE", status: "SUCCESS", payload: {
     job_state: "COMPLETED", verdict: "CE", verdict_description: "Compilation Error", compilation_status: "COMPILE_ERROR",

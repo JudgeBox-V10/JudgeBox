@@ -12,19 +12,21 @@ class JudgeCommunicationError extends Error {
 }
 
 class JudgeClient {
-  constructor({ socketPath, timeoutMs = 5000, connectRetries = 2, retryDelayMs = 100 } = {}) {
+  constructor({ socketPath, timeoutMs = 5000, connectTimeoutMs = 1000, connectRetries = 2, retryDelayMs = 100 } = {}) {
     if (!socketPath) throw new TypeError("A judge Unix socket path is required.");
-    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || !Number.isInteger(connectRetries) || connectRetries < 0) {
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || !Number.isInteger(connectTimeoutMs) || connectTimeoutMs < 1 || !Number.isInteger(connectRetries) || connectRetries < 0) {
       throw new TypeError("Invalid judge client timeout or retry configuration.");
     }
     this.socketPath = socketPath;
     this.timeoutMs = timeoutMs;
+    this.connectTimeoutMs = connectTimeoutMs;
     this.connectRetries = connectRetries;
     this.retryDelayMs = retryDelayMs;
     this.socket = null;
     this.connecting = null;
     this.decoder = new FrameDecoder();
     this.pending = new Map();
+    this.retiredRequestIds = new Set();
     this.closed = false;
   }
 
@@ -34,12 +36,23 @@ class JudgeClient {
     if (this.connecting) return this.connecting;
     this.connecting = new Promise((resolve, reject) => {
       const socket = net.createConnection(this.socketPath);
-      const onError = (error) => {
+      let settled = false;
+      const fail = (error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         socket.destroy();
-        reject(new JudgeCommunicationError(`Could not connect to judge daemon: ${error.message}`, "DAEMON_UNAVAILABLE", { cause: error }));
+        reject(error);
+      };
+      const timer = setTimeout(() => fail(new JudgeCommunicationError("Timed out connecting to judge daemon.", "CONNECTION_TIMEOUT")), this.connectTimeoutMs);
+      const onError = (error) => {
+        fail(new JudgeCommunicationError(`Could not connect to judge daemon: ${error.message}`, "DAEMON_UNAVAILABLE", { cause: error }));
       };
       socket.once("error", onError);
       socket.once("connect", () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
         socket.removeListener("error", onError);
         this.socket = socket;
         this.decoder = new FrameDecoder();
@@ -56,7 +69,13 @@ class JudgeClient {
     try {
       for (const message of this.decoder.push(chunk)) {
         const pending = this.pending.get(message?.request_id);
-        if (!pending) continue;
+        if (!pending) {
+          if (this.retiredRequestIds.delete(message?.request_id)) continue;
+          const socket = this.socket;
+          this.onDisconnect(new JudgeCommunicationError("Judge daemon returned an unknown request_id.", "INVALID_DAEMON_RESPONSE"));
+          socket?.destroy();
+          return;
+        }
         try {
           const response = validateResponse(message, pending.requestId, pending.submissionId);
           clearTimeout(pending.timer);
@@ -69,8 +88,9 @@ class JudgeClient {
         }
       }
     } catch (error) {
+      const socket = this.socket;
       this.onDisconnect(new JudgeCommunicationError(`Invalid response from judge daemon: ${error.message}`, "INVALID_DAEMON_RESPONSE", { cause: error }));
-      this.socket?.destroy();
+      socket?.destroy();
     }
   }
 
@@ -103,6 +123,8 @@ class JudgeClient {
           const pending = { requestId: request.request_id, submissionId, resolve, reject, written: false };
           pending.timer = setTimeout(() => {
             this.pending.delete(pending.requestId);
+            this.retiredRequestIds.add(pending.requestId);
+            if (this.retiredRequestIds.size > 256) this.retiredRequestIds.delete(this.retiredRequestIds.values().next().value);
             reject(new JudgeCommunicationError("Judge daemon request timed out.", "REQUEST_TIMEOUT", { uncertain: pending.written }));
           }, this.timeoutMs);
           this.pending.set(pending.requestId, pending);

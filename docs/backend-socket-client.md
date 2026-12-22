@@ -3,8 +3,9 @@
 The backend talks to the JudgeBox daemon over the version 1 Unix domain
 socket protocol. Configure `JUDGE_SOCKET_PATH` with the daemon's socket path.
 The path must refer to the same socket from the backend container. Configure
-`JUDGE_TIMEOUT_MS` (default 5000) and `JUDGE_CONNECT_RETRIES` (default 2) to
-bound request waiting and connection-establishment retries.
+`JUDGE_TIMEOUT_MS` (default 5000), `JUDGE_CONNECT_TIMEOUT_MS` (default 1000),
+and `JUDGE_CONNECT_RETRIES` (default 2) to bound request waiting, each
+connection attempt, and connection-establishment retries.
 
 Each wire message is a four-byte unsigned big-endian payload length followed
 by UTF-8 JSON. The maximum payload is 8 MiB. Request/response envelopes,
@@ -34,6 +35,12 @@ during shutdown.
 Database persistence, authentication, and submission HTTP endpoints are not
 part of this socket integration. The service is the integration point for
 those later layers.
+
+An opt-in integration test exercises health, submit, status, and result against
+the real C++ daemon. Start a TECH-25/26/27 daemon and run the backend tests on
+Linux with `JUDGE_DAEMON_SOCKET_PATH` set to its socket path. Without that
+environment variable, the test is reported as skipped; unit tests use a mock
+Unix socket server.
 
 Run backend tests from the backend directory with:
 

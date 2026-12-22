@@ -1,5 +1,10 @@
 const { JudgeClient, JudgeCommunicationError } = require("../socket/judgeClient");
 
+const RESOURCE_LIMIT_FIELDS = new Set([
+  "compilation_timeout_ms", "cpu_time_seconds", "wall_time_ms",
+  "memory_mib", "file_size_bytes", "max_file_descriptors",
+]);
+
 function createEvaluationService(client) {
   if (!client) throw new TypeError("A judge client is required.");
 
@@ -9,8 +14,13 @@ function createEvaluationService(client) {
     if (typeof submissionId !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(submissionId)) throw new TypeError("submissionId must be a valid stable identifier.");
     if (language !== "cpp" || typeof sourceCode !== "string" || !sourceCode.trim()) throw new TypeError("A nonempty C++ sourceCode value is required.");
     if (typeof testInput !== "string" || typeof expectedOutput !== "string") throw new TypeError("testInput and expectedOutput must be strings.");
-    if (limits !== undefined && (!limits || typeof limits !== "object" || Array.isArray(limits) || Object.values(limits).some((n) => !Number.isSafeInteger(n) || n <= 0))) {
-      throw new TypeError("limits must contain positive safe integers.");
+    if (limits !== undefined) {
+      if (!limits || typeof limits !== "object" || Array.isArray(limits) ||
+          ![Object.prototype, null].includes(Object.getPrototypeOf(limits))) throw new TypeError("limits must be a plain object.");
+      for (const [field, value] of Object.entries(limits)) {
+        if (!RESOURCE_LIMIT_FIELDS.has(field)) throw new TypeError(`Unsupported resource limit: ${field}.`);
+        if (!Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid resource limit: ${field} must be a positive safe integer.`);
+      }
     }
     return { submissionId, sourceCode, language, testInput, expectedOutput, limits };
   }
@@ -79,4 +89,4 @@ function validateId(id) {
   if (typeof id !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(id)) throw new TypeError("submissionId must be a valid stable identifier.");
 }
 
-module.exports = { createEvaluationService, validateId };
+module.exports = { createEvaluationService, validateId, RESOURCE_LIMIT_FIELDS };

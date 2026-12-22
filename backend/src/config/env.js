@@ -85,6 +85,7 @@ const env = {
   databaseUrl: process.env.DATABASE_URL || null,
   judgeSocketPath: process.env.JUDGE_SOCKET_PATH || null,
   judgeTimeoutMs: positiveInteger(process.env.JUDGE_TIMEOUT_MS, "JUDGE_TIMEOUT_MS", 5000),
+  judgeConnectTimeoutMs: positiveInteger(process.env.JUDGE_CONNECT_TIMEOUT_MS, "JUDGE_CONNECT_TIMEOUT_MS", 1000),
   judgeConnectRetries: positiveInteger(process.env.JUDGE_CONNECT_RETRIES, "JUDGE_CONNECT_RETRIES", 2, 0),
 };
 
