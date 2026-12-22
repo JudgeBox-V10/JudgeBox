@@ -122,12 +122,21 @@ IPCStatus ioError(std::string& error, const char* action,int code) {
 bool serializeJob(const Job& j,std::string& payload,std::string& error) {
     error.clear(); Writer w;
     w.str(j.id);w.str(j.sourcePath);w.str(j.language);w.str(j.input);w.opt(j.expectedOutput);
+    w.u(j.testCases.size());
+    for (const auto& test : j.testCases) { w.str(test.input); w.opt(test.expectedOutput); }
     writeLimits(w,j.limits);w.str(j.workspacePath);w.en(j.status);w.u(j.submittedAtMs);w.opt(j.compileTimeoutMs);
     payload=std::move(w.data);return true;
 }
 bool deserializeJob(const std::string& payload,Job& j,std::string& error) {
     error.clear();Reader r{payload};Job value;
     value.id=r.str();value.sourcePath=r.str();value.language=r.str();value.input=r.str();r.opt(value.expectedOutput);
+    const auto testCount = r.u();
+    if (!r.ok || testCount > 100) return bad(error,"Invalid test case count.");
+    value.testCases.reserve(static_cast<std::size_t>(testCount));
+    for (std::uint64_t i = 0; i < testCount; ++i) {
+        TestCase test; test.input = r.str(); r.opt(test.expectedOutput);
+        value.testCases.push_back(std::move(test));
+    }
     readLimits(r,value.limits);value.workspacePath=r.str();r.en(value.status,JobStatus::FAILED);value.submittedAtMs=r.u();r.opt(value.compileTimeoutMs);
     if(!r.complete()) return bad(error,"Invalid job payload.");
     j=std::move(value);return true;
@@ -136,6 +145,10 @@ bool serializeResult(const EvaluationResult& result,std::string& payload,std::st
     error.clear();Writer w;
     w.str(result.jobId);w.en(result.verdict);w.en(result.status);writeCompilation(w,result.compilation);
     writeExecution(w,result.execution);w.opt(result.workerId);w.opt(result.totalTimeMs);w.str(result.message);
+    w.u(result.testCaseResults.size());
+    for (const auto& test : result.testCaseResults) {
+        w.u(test.index); w.en(test.verdict); writeExecution(w,test.execution);
+    }
     payload=std::move(w.data);return true;
 }
 bool deserializeResult(const std::string& payload,EvaluationResult& result,std::string& error) {
@@ -143,6 +156,16 @@ bool deserializeResult(const std::string& payload,EvaluationResult& result,std::
     value.jobId=r.str();r.en(value.verdict,Verdict::IE);r.en(value.status,JobStatus::FAILED);
     readCompilation(r,value.compilation);readExecution(r,value.execution);
     r.opt(value.workerId);r.opt(value.totalTimeMs);value.message=r.str();
+    const auto testCount = r.u();
+    if (!r.ok || testCount > 100) return bad(error,"Invalid test result count.");
+    value.testCaseResults.reserve(static_cast<std::size_t>(testCount));
+    for (std::uint64_t i = 0; i < testCount; ++i) {
+        TestCaseResult test; const auto index = r.u();
+        if (index > 99) return bad(error,"Invalid test result index.");
+        test.index = static_cast<std::size_t>(index);
+        r.en(test.verdict,Verdict::IE); readExecution(r,test.execution);
+        value.testCaseResults.push_back(std::move(test));
+    }
     if(!r.complete()) return bad(error,"Invalid evaluation result payload.");
     result=std::move(value);return true;
 }
