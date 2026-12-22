@@ -50,7 +50,7 @@ function createEvaluationService(client) {
     const response = await client.getResult(submissionId);
     const result = response.payload;
     if (response.type !== "RESULT_RESPONSE" || response.status !== "SUCCESS" || !result || !["COMPLETED", "FAILED"].includes(result.job_state) || !VERDICTS.has(result.verdict)) throw new JudgeCommunicationError("Judge daemon returned an invalid evaluation result.", "INVALID_DAEMON_RESPONSE");
-    const cases = result.test_cases;
+    const cases = result.test_cases ?? [];
     if (!Array.isArray(cases) || cases.length > MAX_TEST_CASES || (result.test_case_count !== undefined && result.test_case_count !== cases.length) ||
         cases.some((item, index) => !item || item.index !== index || !VERDICTS.has(item.verdict))) throw new JudgeCommunicationError("Judge daemon returned invalid per-test results.", "INVALID_DAEMON_RESPONSE");
     return {
