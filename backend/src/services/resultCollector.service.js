@@ -9,21 +9,43 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
     if (inFlight.has(job.id) || TERMINAL.has(job.status)) return;
     inFlight.add(job.id);
     try {
+      // Always reload trusted cases: the TECH-29 adapter needs their stable IDs
+      // to map daemon per-test results back to database rows.
+      const cases = await submissionRepository.getTrustedTestCases(job.problem_id);
+      if (!cases.length) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
+
       if (!job.daemon_accepted_at) {
-        const cases = await submissionRepository.getTrustedTestCases(job.problem_id);
-        if (!cases.length) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
-        await evaluationService.submitEvaluation({ submissionId: job.id, sourceCode: job.source_code, language: job.language,
-          testCases: cases.map(testCase => ({ testCaseId: testCase.id, input: testCase.input, expectedOutput: testCase.expected_output })) });
+        await evaluationService.submitEvaluation({
+          submissionId: job.id,
+          sourceCode: job.source_code,
+          language: job.language,
+          testCases: cases.map(testCase => ({
+            testCaseId: testCase.id,
+            input: testCase.input,
+            expectedOutput: testCase.expected_output,
+          })),
+        });
         await submissionRepository.markDaemonAccepted(job.id);
       }
-      const result = await evaluationService.getEvaluationResult(job.id);
+
+      const result = await evaluationService.getEvaluationResult(job.id, cases);
       if (!result) return;
-      if (["COMPILING", "RUNNING"].includes(result.status)) { await submissionRepository.updateStatus(job.id, result.status); return; }
-      if (result.status === "FAILED" && !result.verdict) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
-      if (result.status === "COMPLETED" || result.verdict) await resultRepository.persistFinal(job.id, job.problem_id, result);
+      if (["COMPILING", "RUNNING"].includes(result.status)) {
+        await submissionRepository.updateStatus(job.id, result.status);
+        return;
+      }
+      if (result.status === "FAILED" && !result.verdict) {
+        await submissionRepository.updateStatus(job.id, "FAILED");
+        return;
+      }
+      if (result.status === "COMPLETED" || result.verdict) {
+        await resultRepository.persistFinal(job.id, job.problem_id, result);
+      }
     } catch (error) {
       logger.error?.("Submission result collection failed", { submissionId: job.id, code: error.code || error.name });
-    } finally { inFlight.delete(job.id); }
+    } finally {
+      inFlight.delete(job.id);
+    }
   }
   async function poll() {
     if (running || stopped) return;
@@ -34,8 +56,11 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
       await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {
         while (index < jobs.length) await processSubmission(jobs[index++]);
       }));
-    } catch (error) { logger.error?.("Result collector poll failed", { code: error.code || error.name }); }
-    finally { running = false; }
+    } catch (error) {
+      logger.error?.("Result collector poll failed", { code: error.code || error.name });
+    } finally {
+      running = false;
+    }
   }
   return {
     wake() { if (!stopped) void poll(); },
