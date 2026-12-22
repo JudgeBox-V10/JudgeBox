@@ -82,13 +82,15 @@ jobs:
         working-directory: backend
         run: |
           set -euo pipefail
-          SOCKET_PATH="/tmp/judgebox-backend-ci-$$.sock"
+          SOCKET_DIR="$(mktemp -d /tmp/judgebox-backend-ci.XXXXXX)"
+          SOCKET_PATH="$SOCKET_DIR/judge.sock"
           cd ..
           ./judgebox --socket "$SOCKET_PATH" >/tmp/judgebox-backend-daemon.log 2>&1 &
           DAEMON_PID=$!
           cleanup() {
             kill -TERM "$DAEMON_PID" 2>/dev/null || true
             wait "$DAEMON_PID" || true
+            rm -rf "$SOCKET_DIR"
           }
           trap cleanup EXIT
           for attempt in {1..100}; do
