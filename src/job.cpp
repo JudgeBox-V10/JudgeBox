@@ -49,7 +49,7 @@ bool validateJob(const Job& job, const JudgeConfig& config,
     if (!multiTest && !job.expectedOutput.has_value())
         return fail("Expected output is missing.");
     if (config.maxSourceBytes == 0 || config.maxInputBytes == 0 ||
-        config.maxExpectedOutputBytes == 0 || config.maxTestCases == 0)
+        config.maxExpectedOutputBytes == 0)
         return fail("Invalid submission size configuration.");
     if (!multiTest) {
         if (job.input.size() > config.maxInputBytes)
@@ -57,7 +57,7 @@ bool validateJob(const Job& job, const JudgeConfig& config,
         if (job.expectedOutput->size() > config.maxExpectedOutputBytes)
             return fail("Expected output exceeds the configured size limit.");
     } else {
-        if (job.testCases.size() > config.maxTestCases)
+        if (config.maxTestCases == 0 || job.testCases.size() > config.maxTestCases)
             return fail("Test case count exceeds the configured limit.");
         for (const auto& test : job.testCases) {
             if (!test.expectedOutput)
