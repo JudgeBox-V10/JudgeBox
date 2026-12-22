@@ -19,7 +19,7 @@ function createSubmissionStatusService({ submissionRepository, resultRepository 
       }
       const storedResults = await resultRepository.listPublicForOwnedSubmission(submission.id, userId);
       const testResults = storedResults.map((item, index) => ({
-        test: index + 1,
+        test: Number.isSafeInteger(item.test) && item.test > 0 ? item.test : index + 1,
         verdict: item.verdict,
         executionTimeMs: Number.isSafeInteger(item.executionTimeMs) && item.executionTimeMs >= 0 ? item.executionTimeMs : null,
         memoryBytes: Number.isSafeInteger(item.memoryBytes) && item.memoryBytes >= 0 ? item.memoryBytes : null,
