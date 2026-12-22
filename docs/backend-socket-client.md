@@ -13,7 +13,7 @@ message type names, limits, and evaluation fields follow
 [`socket-protocol.md`](socket-protocol.md).
 
 `backend/src/socket/judgeClient.js` manages the asynchronous socket and
-request correlation. `backend/src/services/evaluation.service.js` validates
+request correlation. `backend/src/services/judgeEvaluation.service.js` validates
 submission inputs and maps daemon status/result data into backend structures.
 The client uses a caller-provided stable `submissionId` as the daemon
 submission identifier. It never retries a submission after bytes may have
