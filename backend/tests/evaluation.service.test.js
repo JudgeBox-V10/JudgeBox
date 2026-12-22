@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { createEvaluationService } = require("../src/services/evaluation.service");
+const { createEvaluationService } = require("../src/services/judgeEvaluation.service");
 
 test("submits validated requests with stable IDs and maps the acknowledgement", async () => {
   let sent;
