@@ -158,11 +158,11 @@ int main(){
     // Preserve binary and optional values exactly.
     Job round=huge;round.input=std::string("a\0b",3);round.expectedOutput="";round.compileTimeoutMs=1234;
     std::string payload;Job decoded;
-    require(serializeJob(round,payload,error)&&deserializeJob(payload,decoded,error)&&decoded.input==round.input&&decoded.expectedOutput==round.expectedOutput&&decoded.compileTimeoutMs==round.compileTimeoutMs,"binary roundtrip and compilation timeout");
+    require(serializeJob(round,payload,error)&&deserializeJob(payload,decoded,error)&&decoded.input==round.input&&decoded.expectedOutput==round.expectedOutput&&decoded.compileTimeoutMs==round.compileTimeoutMs&&decoded.testCases.size()==1&&decoded.testCases[0].input=="in","binary roundtrip and compilation timeout");
     payload.pop_back();require(!deserializeJob(payload,decoded,error),"truncated payload rejected");
     EvaluationResult decodedResult;auto original=h.results.at(huge.id);
     require(serializeResult(original,payload,error)&&deserializeResult(payload,decodedResult,error)&&
-            decodedResult.execution.stdoutData==original.execution.stdoutData&&decodedResult.workerId==original.workerId,"result round trip");
+            decodedResult.execution.stdoutData==original.execution.stdoutData&&decodedResult.workerId==original.workerId&&decodedResult.testCaseResults.size()==original.testCaseResults.size(),"result round trip");
     IPCBuffer cap;cap.maxFrameBytes=10;require(!encodeMessage({MessageType::JOB,"too big"},cap,error),"oversized frame rejected");
     std::cout<<"PASS: bounded partial IPC, binary input, result round-trip, malformed/oversized frame rejection\n";
 
