@@ -1,22 +1,152 @@
-import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
-import ProtectedRoute from "./components/ProtectedRoute.jsx";
-import LoginPage from "./pages/LoginPage.jsx";
-import RegisterPage from "./pages/RegisterPage.jsx";
-import SubmissionPage from "./pages/SubmissionPage.jsx";
-function Dashboard() {
-  const { user, logout, sessionError } = useAuth();
-  async function signOut() { try { await logout(); window.location.replace("/login"); } catch { window.alert("Logout could not be confirmed. Please try again."); } }
-  return <main className="dashboard"><header className="topbar"><a className="brand" href="/">JudgeBox</a><div><span>{user?.name}</span><button className="text-button" onClick={signOut}>Log out</button></div></header>
-    <section className="welcome"><p className="eyebrow">STUDENT WORKSPACE</p><h1>Good to see you, {user?.name?.split(" ")[0]}.</h1><p className="muted">Your JudgeBox account is ready. Open a submission to review its status and result.</p>{sessionError && <p className="form-error" role="alert">{sessionError}</p>}
-      <div className="empty-state"><h2>Submission status</h2><p>Use a submission ID to view its current lifecycle status and evaluation result.</p><form className="lookup-form" onSubmit={e => { e.preventDefault(); const id = new FormData(e.currentTarget).get("submissionId"); window.location.assign(`/submissions/${encodeURIComponent(id)}`); }}><label htmlFor="submission-id">Submission ID</label><input id="submission-id" name="submissionId" type="text" required pattern="[0-9a-fA-F-]{36}" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" /><button className="primary-button">View submission</button></form></div>
-    </section></main>;
+import { useEffect, useState } from "react";
+
+const API = import.meta.env.VITE_API_URL || "";
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [mode, setMode] = useState("login");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetch(`${API}/api/auth/me`, { credentials: "include" })
+      .then(async (response) => response.ok ? response.json() : null)
+      .then((data) => setUser(data?.user ?? null))
+      .catch(() => setUser(null));
+  }, []);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+
+    const endpoint = mode === "register" ? "register" : "login";
+    const body = mode === "register"
+      ? { name, email, password }
+      : { email, password };
+
+    try {
+      const response = await fetch(`${API}/api/auth/${endpoint}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        setMessage(data.error?.message || "Request failed.");
+        return;
+      }
+
+      setUser(data.user);
+      setPassword("");
+    } catch {
+      setMessage("Cannot reach the authentication service.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function logout() {
+    try {
+      const response = await fetch(`${API}/api/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+    });
+
+    if (response.ok) {
+      setUser(null);
+    } else {
+      setMessage("Logout could not be confirmed. Please try again.");
+    }
+    } catch {
+      setMessage("Cannot reach the authentication service.");
+    }
+  }
+
+  if (user) {
+    return (
+      <main>
+        <h1>JudgeBox</h1>
+        <p>Welcome, {user.name}.</p>
+        <p>Role: {user.role}</p>
+        <button onClick={logout}>Log out</button>
+        {message && <p role="alert">{message}</p>}
+      </main>
+    );
+  }
+
+  return (
+    <main>
+      <h1>{mode === "register" ? "Create account" : "Log in"}</h1>
+
+      <form onSubmit={submit}>
+        {mode === "register" && (
+          <label>
+            Name
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              required
+              maxLength={80}
+              autoComplete="name"
+            />
+          </label>
+        )}
+
+        <label>
+          Email
+          <input
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+            maxLength={254}
+            autoComplete="email"
+          />
+        </label>
+
+        <label>
+          Password
+          <input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            minLength={mode === "register" ? 12 : 1}
+            autoComplete={
+              mode === "register" ? "new-password" : "current-password"
+            }
+          />
+        </label>
+
+        <button disabled={busy}>
+          {busy
+            ? "Please wait…"
+            : mode === "register"
+              ? "Register"
+              : "Log in"}
+        </button>
+      </form>
+
+      {message && <p role="alert">{message}</p>}
+
+      <button
+        type="button"
+        onClick={() => {
+          setMessage("");
+          setMode(mode === "register" ? "login" : "register");
+        }}
+      >
+        {mode === "register"
+          ? "I already have an account"
+          : "Create an account"}
+      </button>
+    </main>
+  );
 }
-function RouteView() {
-  const path = window.location.pathname;
-  if (path === "/login") return <LoginPage />;
-  if (path === "/register") return <RegisterPage />;
-  if (path.startsWith("/submissions/")) return <ProtectedRoute><SubmissionPage /></ProtectedRoute>;
-  if (path === "/") return <ProtectedRoute><Dashboard /></ProtectedRoute>;
-  return <main className="page-state"><h1>Page not found</h1><a href="/">Return home</a></main>;
-}
-export default function App() { return <AuthProvider><RouteView /></AuthProvider>; }
