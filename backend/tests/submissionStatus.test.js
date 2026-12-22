@@ -46,3 +46,35 @@ describe("TECH-35 submission status and result", () => {
     assert.equal(res.body.error.code, "SUBMISSION_NOT_FOUND");
   });
 });
+
+test("public result repository excludes hidden cases and preserves configured test order", async () => {
+  const { createResultRepository } = require("../src/repositories/result.repository");
+  let sql;
+  const repository = {
+    async query(query, values) {
+      sql = query;
+      assert.deepEqual(values, [id, "student-1"]);
+      return { rows: [
+        { position: 1, verdict: "AC", execution_time_ms: "12", memory_bytes: "2048" },
+        { position: 3, verdict: "WA", execution_time_ms: "18", memory_bytes: "4096" },
+      ] };
+    },
+  };
+  const results = await createResultRepository(repository).listPublicForOwnedSubmission(id, "student-1");
+  assert.match(sql, /tc\\.is_hidden\\s*=\\s*FALSE/i);
+  assert.match(sql, /ORDER BY tc\\.position ASC/i);
+  assert.deepEqual(results, [
+    { test: 1, verdict: "AC", executionTimeMs: 12, memoryBytes: 2048 },
+    { test: 3, verdict: "WA", executionTimeMs: 18, memoryBytes: 4096 },
+  ]);
+});
+
+test("public result repository rejects unsafe PostgreSQL bigint metrics", async () => {
+  const { createResultRepository } = require("../src/repositories/result.repository");
+  const repository = { async query() {
+    return { rows: [{ position: "2", verdict: "TLE", execution_time_ms: "9007199254740992", memory_bytes: null }] };
+  } };
+  assert.deepEqual(await createResultRepository(repository).listPublicForOwnedSubmission(id, "student-1"), [
+    { test: 2, verdict: "TLE", executionTimeMs: null, memoryBytes: null },
+  ]);
+});
