@@ -171,6 +171,11 @@ EvaluationResult evaluate(Job job,int id,const JudgeConfig& config,bool& reusabl
                     aggregateRank = rank(testResult.verdict);
                     r.verdict = testResult.verdict;
                 }
+                // Preserve verdict/metrics for every case without multiplying
+                // potentially large captured output in the worker IPC result.
+                testResult.execution.stdoutData.clear();
+                testResult.execution.stderrData.clear();
+                testResult.execution.errorMessage.clear();
                 r.testCaseResults.push_back(std::move(testResult));
             }
             r.status = r.verdict == Verdict::IE ? JobStatus::FAILED : JobStatus::COMPLETED;
