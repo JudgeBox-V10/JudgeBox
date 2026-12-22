@@ -156,7 +156,7 @@ int main(){
     h.add(huge);h.until(11);
     require(h.results.at(huge.id).verdict==Verdict::AC&&h.results.at(huge.id).execution.stdoutData.size()==200000,"large framed job/result");
     // Preserve binary and optional values exactly.
-    Job round=huge;round.input=std::string("a\0b",3);round.expectedOutput="";round.compileTimeoutMs=1234;
+    Job round=huge;round.input=std::string("a\0b",3);round.expectedOutput="";round.compileTimeoutMs=1234;round.testCases={{"in","out"}};
     std::string payload;Job decoded;
     require(serializeJob(round,payload,error)&&deserializeJob(payload,decoded,error)&&decoded.input==round.input&&decoded.expectedOutput==round.expectedOutput&&decoded.compileTimeoutMs==round.compileTimeoutMs&&decoded.testCases.size()==1&&decoded.testCases[0].input=="in","binary roundtrip and compilation timeout");
     payload.pop_back();require(!deserializeJob(payload,decoded,error),"truncated payload rejected");
