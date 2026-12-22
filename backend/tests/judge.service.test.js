@@ -82,9 +82,13 @@ test("adapter maps submission-level internal failures to trusted cases", async (
       };
     },
   });
-  const result = await adapter.getEvaluationResult("sub-ie", [{ testCaseId: "tc-1" }]);
+  const result = await adapter.getEvaluationResult("sub-ie", [
+    { testCaseId: "tc-1" }, { testCaseId: "tc-2" },
+  ]);
   assert.equal(result.internalFailure, true);
-  assert.equal(result.testResults[0].verdict, "IE");
+  assert.deepEqual(result.testResults.map((item) => item.verdict), ["IE", "IE"]);
+  assert.equal(result.testResults[0].runtimeDiagnostics, "worker failed");
+  assert.equal(result.testResults[1].runtimeDiagnostics, "");
 });
 
 test("adapter rejects mismatched per-test results instead of misassigning trusted IDs", async () => {
