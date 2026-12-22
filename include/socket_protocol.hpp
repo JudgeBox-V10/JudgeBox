@@ -23,6 +23,7 @@ struct Request {
     std::string sourceCode;
     std::string testInput;
     std::string expectedOutput;
+    std::vector<TestCase> testCases;
     std::map<std::string, std::uint64_t> limits;
 };
 struct ProtocolError {
