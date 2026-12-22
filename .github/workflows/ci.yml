@@ -103,7 +103,7 @@ jobs:
           done
           test -S "$SOCKET_PATH"
           cd backend
-          JUDGE_DAEMON_SOCKET_PATH="$SOCKET_PATH" npm test
+          JUDGE_SOCKET_PATH="$SOCKET_PATH" JUDGE_DAEMON_SOCKET_PATH="$SOCKET_PATH" npm test
 
       - name: Build backend Docker image
         run: docker build -t judgebox-backend:ci ./backend
