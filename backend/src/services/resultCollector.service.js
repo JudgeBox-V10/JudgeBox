@@ -9,17 +9,28 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
     if (inFlight.has(job.id) || TERMINAL.has(job.status)) return;
     inFlight.add(job.id);
     try {
+      // Always reload trusted cases so result IDs can be reconstructed after a backend restart.
+      const cases = await submissionRepository.getTrustedTestCases(job.problem_id);
+      if (!cases.length) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
+      const trustedCases = cases.map(testCase => ({
+        testCaseId: testCase.id, input: testCase.input, expectedOutput: testCase.expected_output,
+      }));
       if (!job.daemon_accepted_at) {
-        const cases = await submissionRepository.getTrustedTestCases(job.problem_id);
-        if (!cases.length) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
-        await evaluationService.submitEvaluation({ submissionId: job.id, sourceCode: job.source_code, language: job.language,
-          testCases: cases.map(testCase => ({ testCaseId: testCase.id, input: testCase.input, expectedOutput: testCase.expected_output })) });
+        await evaluationService.submitEvaluation({
+          submissionId: job.id, sourceCode: job.source_code, language: job.language, testCases: trustedCases,
+        });
         await submissionRepository.markDaemonAccepted(job.id);
       }
-      const result = await evaluationService.getEvaluationResult(job.id);
+      const result = await evaluationService.getEvaluationResult(job.id, trustedCases);
       if (!result) return;
-      if (["COMPILING", "RUNNING"].includes(result.status)) { await submissionRepository.updateStatus(job.id, result.status); return; }
-      if (result.status === "FAILED" && !result.verdict) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
+      if (["QUEUED", "COMPILING", "RUNNING"].includes(result.status)) {
+        if (result.status !== job.status) await submissionRepository.updateStatus(job.id, result.status);
+        return;
+      }
+      if (result.status === "FAILED" && !result.verdict) {
+        await submissionRepository.updateStatus(job.id, "FAILED");
+        return;
+      }
       if (result.status === "COMPLETED" || result.verdict) await resultRepository.persistFinal(job.id, job.problem_id, result);
     } catch (error) {
       logger.error?.("Submission result collection failed", { submissionId: job.id, code: error.code || error.name });
