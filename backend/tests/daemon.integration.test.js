@@ -54,3 +54,43 @@ test("TECH-25/26/27 integration: submits and retrieves a real C++ daemon result"
     judge.close();
   }
 });
+
+test("TECH-29 multi-test integration: returns ordered per-case verdicts from the C++ engine", {
+  skip: !socketPath ? "Set JUDGE_DAEMON_SOCKET_PATH to a running multi-test judge daemon socket" : false,
+  timeout: 60000,
+}, async () => {
+  const service = createEvaluationService(new JudgeClient({
+    socketPath, timeoutMs: 10000, connectTimeoutMs: 1000, connectRetries: 2,
+  }));
+  const submissionId = `tech29-multi-${randomUUID()}`;
+  try {
+    const accepted = await service.submit({
+      submissionId,
+      language: "cpp",
+      sourceCode: "#include <iostream>\\nint main(){int n; if(!(std::cin>>n)) return 2; std::cout << n*2;}\\n",
+      testCases: [
+        { input: "2", expectedOutput: "4" },
+        { input: "3", expectedOutput: "7" },
+        { input: "4", expectedOutput: "8" },
+      ],
+    });
+    assert.equal(accepted.status, "QUEUED");
+
+    const deadline = Date.now() + 45000;
+    let status;
+    do {
+      status = await service.getStatus(submissionId);
+      if (["COMPLETED", "FAILED"].includes(status.status)) break;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    } while (Date.now() < deadline);
+    assert.ok(status && ["COMPLETED", "FAILED"].includes(status.status), "multi-test daemon evaluation did not finish in time");
+
+    const result = await service.getResult(submissionId);
+    assert.equal(result.status, "COMPLETED");
+    assert.equal(result.verdict, "WA");
+    assert.deepEqual(result.testCases.map((item) => item.verdict), ["AC", "WA", "AC"]);
+    assert.deepEqual(result.testCases.map((item) => item.index), [0, 1, 2]);
+  } finally {
+    service.close();
+  }
+});
