@@ -96,6 +96,9 @@ namespace judgebox {
        JobStatus status = JobStatus::QUEUED;
 
        std::uint64_t submittedAtMs = 0;
+
+       // Optional trusted per-job ceiling, validated against daemon configuration.
+       std::optional<std::uint64_t> compileTimeoutMs;
    };
 
 
@@ -208,6 +211,14 @@ namespace judgebox {
        std::string workspaceRoot = "workspaces";
 
        ResourceLimits defaultLimits;
+
+       // Submission admission limits (bytes).
+       std::uint64_t maxSourceBytes = 1024ULL * 1024;
+       std::uint64_t maxInputBytes = 1024ULL * 1024;
+       std::uint64_t maxExpectedOutputBytes = 1024ULL * 1024;
+
+       // Maximum encoded worker IPC frame, including framing bytes.
+       std::uint64_t maxIpcMessageBytes = 8ULL * 1024 * 1024;
    };
 
 }

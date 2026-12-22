@@ -1,18 +1,32 @@
-FROM ubuntu:24.04
+ARG BASE_IMAGE=ubuntu:24.04
+FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Install C++ compilation and testing tools
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    g++ \
-    make \
-    procps \
-    valgrind \
-    gdb \
-    strace \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+RUN set -e; \
+    for attempt in 1 2 3; do \
+        rm -rf /var/lib/apt/lists/*; \
+        if apt-get -o Acquire::Retries=3 \
+                   -o APT::Update::Error-Mode=any update && \
+           apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+               build-essential \
+               g++ \
+               make \
+               procps \
+               valgrind \
+               gdb \
+               strace \
+               ca-certificates; then \
+            rm -rf /var/lib/apt/lists/*; \
+            exit 0; \
+        fi; \
+        echo "Package installation attempt $attempt failed."; \
+        if [ "$attempt" -lt 3 ]; then \
+            sleep 30; \
+        fi; \
+    done; \
+    exit 1
 
 # Create a non-root user and required runtime directories
 RUN groupadd --gid 10001 judgebox && \
