@@ -22,25 +22,55 @@ function createBackendEvaluationAdapter(judge) {
       if (!["COMPLETED", "FAILED"].includes(status.status)) return { status: status.status };
 
       const result = await judge.getResult(submissionId);
-      if (!Array.isArray(trustedTestCases) || trustedTestCases.length !== result.testCases.length ||
+      if (!Array.isArray(trustedTestCases) ||
           trustedTestCases.some((item) => typeof item.testCaseId !== "string" || !item.testCaseId.trim())) {
+        const error = new Error("Trusted test-case identifiers are invalid.");
+        error.code = "INVALID_TEST_CASE_MAPPING";
+        throw error;
+      }
+
+      // Compilation failures happen before any test case executes. The daemon
+      // correctly returns an empty test_cases array with a CE verdict; persist
+      // that submission-level verdict against each trusted case instead of
+      // leaving the submission queued forever.
+      const compilationFailed = result.verdict === "CE" && result.testCases.length === 0;
+      const internalFailureWithoutCaseResults = result.verdict === "IE" && result.testCases.length === 0;
+      if (result.testCases.length !== trustedTestCases.length &&
+          !compilationFailed && !internalFailureWithoutCaseResults) {
         const error = new Error("Trusted test-case identifiers do not match the daemon result.");
         error.code = "INVALID_TEST_CASE_MAPPING";
         throw error;
       }
+
+      const testResults = compilationFailed || internalFailureWithoutCaseResults
+        ? trustedTestCases.map((item) => ({
+            testCaseId: item.testCaseId,
+            verdict: result.verdict,
+            executionTimeMs: null,
+            memoryBytes: null,
+            exitCode: null,
+            terminationSignal: null,
+            compilerDiagnostics: result.compilation.diagnostics,
+            actualOutput: result.execution.stdout,
+            runtimeDiagnostics: result.execution.stderr,
+          }))
+        : result.testCases.map((item, index) => ({
+            testCaseId: trustedTestCases[index].testCaseId,
+            verdict: item.verdict,
+            executionTimeMs: item.durationMs,
+            memoryBytes: item.peakMemoryBytes,
+            exitCode: item.exitCode,
+            terminationSignal: item.terminationSignal,
+            compilerDiagnostics: result.compilation.diagnostics,
+            actualOutput: result.execution.stdout,
+            runtimeDiagnostics: result.execution.stderr,
+          }));
+
       return {
         status: result.status,
         verdict: result.verdict,
         internalFailure: result.verdict === "IE",
-        testResults: result.testCases.map((item, index) => ({
-          testCaseId: trustedTestCases[index].testCaseId,
-          verdict: item.verdict,
-          executionTimeMs: item.durationMs,
-          memoryBytes: item.peakMemoryBytes,
-          exitCode: item.exitCode,
-          terminationSignal: item.terminationSignal,
-          compilerDiagnostics: result.compilation.diagnostics,
-        })),
+        testResults,
       };
     },
   });
