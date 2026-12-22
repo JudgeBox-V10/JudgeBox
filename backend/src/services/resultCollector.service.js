@@ -9,10 +9,11 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
     if (inFlight.has(job.id) || TERMINAL.has(job.status)) return;
     inFlight.add(job.id);
     try {
-      // Always reload trusted cases: the TECH-29 adapter needs their stable IDs
-      // to map daemon per-test results back to database rows.
+      // Reload trusted cases on every poll. The daemon adapter needs stable IDs
+      // to map ordered daemon results back to the database's test-case records.
       const cases = await submissionRepository.getTrustedTestCases(job.problem_id);
       if (!cases.length) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
+      const trustedCases = cases.map(testCase => ({ testCaseId: testCase.id }));
 
       if (!job.daemon_accepted_at) {
         await evaluationService.submitEvaluation({
@@ -28,7 +29,7 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
         await submissionRepository.markDaemonAccepted(job.id);
       }
 
-      const result = await evaluationService.getEvaluationResult(job.id, cases);
+      const result = await evaluationService.getEvaluationResult(job.id, trustedCases);
       if (!result) return;
       if (["COMPILING", "RUNNING"].includes(result.status)) {
         await submissionRepository.updateStatus(job.id, result.status);
