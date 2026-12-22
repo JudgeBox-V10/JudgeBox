@@ -134,12 +134,49 @@ EvaluationResult evaluate(Job job,int id,const JudgeConfig& config,bool& reusabl
             auto jobConfig=config;
             if(job.compileTimeoutMs)jobConfig.compileTimeoutMs=*job.compileTimeoutMs;
             r.compilation=compile(job,jobConfig);
-            if(r.compilation.status==CompilationStatus::SUCCESS)
-                r.execution=execute(job,r.compilation,config);
-            r.verdict=generateVerdict(job,r.compilation,r.execution);
-            r.status=r.verdict==Verdict::IE?JobStatus::FAILED:JobStatus::COMPLETED;
-            if(r.verdict==Verdict::IE)
-                r.message=!r.compilation.errorMessage.empty()?r.compilation.errorMessage:r.execution.errorMessage;
+            std::vector<TestCase> cases = job.testCases;
+            if (cases.empty()) cases.push_back({job.input, job.expectedOutput});
+            bool first = true;
+            int aggregateRank = 0;
+            auto rank = [](Verdict verdict) {
+                switch (verdict) {
+                    case Verdict::AC: return 0;
+                    case Verdict::WA: return 1;
+                    case Verdict::RE: return 2;
+                    case Verdict::TLE: return 3;
+                    case Verdict::CE: return 4;
+                    case Verdict::IE: return 5;
+                    case Verdict::PENDING: return 6;
+                }
+                return 6;
+            };
+            for (std::size_t index = 0; index < cases.size(); ++index) {
+                TestCaseResult testResult;
+                testResult.index = index;
+                Job isolated = job;
+                isolated.testCases.clear();
+                isolated.input = cases[index].input;
+                isolated.expectedOutput = cases[index].expectedOutput;
+                if (r.compilation.status == CompilationStatus::SUCCESS) {
+                    isolated.status = JobStatus::RUNNING;
+                    testResult.execution = execute(isolated, r.compilation, config);
+                }
+                testResult.verdict = generateVerdict(isolated, r.compilation, testResult.execution);
+                if (first) {
+                    r.execution = testResult.execution;
+                    r.verdict = testResult.verdict;
+                    first = false;
+                }
+                if (rank(testResult.verdict) > aggregateRank) {
+                    aggregateRank = rank(testResult.verdict);
+                    r.verdict = testResult.verdict;
+                }
+                r.testCaseResults.push_back(std::move(testResult));
+            }
+            r.status = r.verdict == Verdict::IE ? JobStatus::FAILED : JobStatus::COMPLETED;
+            if (r.verdict == Verdict::IE)
+                r.message = !r.compilation.errorMessage.empty() ? r.compilation.errorMessage :
+                    (r.testCaseResults.empty() ? "Evaluation failed." : r.testCaseResults.front().execution.errorMessage);
         }
     } catch(const std::exception& e) {internal(r,std::string("Evaluation exception: ")+e.what());}
     // Also handle partial workspace creation where rollback reported failure.
