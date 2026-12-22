@@ -81,7 +81,7 @@ int main(){
     result.jobId="j";
     require(resultResponse(decoded,result).find("RESULT_NOT_READY")!=std::string::npos,"pending result rejected");
     result.status=JobStatus::COMPLETED;
-    result.verdict=Verdict::WA;
+    result.verdict=Verdict::AC;
     result.execution.stdoutData=std::string("x")+char(0xff);
     result.testCaseResults.push_back({0,Verdict::AC,{}});
     result.testCaseResults.push_back({1,Verdict::WA,{}});
