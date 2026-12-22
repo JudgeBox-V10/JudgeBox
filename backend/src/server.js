@@ -1,6 +1,7 @@
 
 const app = require("./app");
 const env = require("./config/env");
+const judge = require("./services/judge.service");
 
 const server = app.listen(env.port, () => {
   console.log(
@@ -13,6 +14,7 @@ function shutdown(signal) {
   console.log(`${signal} received. Shutting down server...`);
 
   server.close((error) => {
+    judge.close();
     if (error) {
       console.error("Error during server shutdown:", error);
       process.exitCode = 1;

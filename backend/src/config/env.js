@@ -68,6 +68,13 @@ function validateBodyLimit(value) {
   return value;
 }
 
+function positiveInteger(value, name, fallback, minimum = 1) {
+  if (value === undefined || value === "") return fallback;
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < minimum) throw new Error(`${name} must be an integer greater than or equal to ${minimum}.`);
+  return parsed;
+}
+
 const env = {
   nodeEnv: validateNodeEnv(required("NODE_ENV")),
   port: parsePort(required("PORT")),
@@ -77,6 +84,8 @@ const env = {
   // Optional future integration settings
   databaseUrl: process.env.DATABASE_URL || null,
   judgeSocketPath: process.env.JUDGE_SOCKET_PATH || null,
+  judgeTimeoutMs: positiveInteger(process.env.JUDGE_TIMEOUT_MS, "JUDGE_TIMEOUT_MS", 5000),
+  judgeConnectRetries: positiveInteger(process.env.JUDGE_CONNECT_RETRIES, "JUDGE_CONNECT_RETRIES", 2, 0),
 };
 
 module.exports = Object.freeze(env);

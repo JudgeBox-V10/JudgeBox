@@ -81,11 +81,13 @@ Configure the following variables:
 | CORS_ORIGIN | Allowed frontend origin |
 | BODY_LIMIT | Maximum request body size |
 | DATABASE_URL | Future database connection |
-| JUDGE_SOCKET_PATH | Future judge daemon socket |
+| JUDGE_SOCKET_PATH | Unix domain socket path exposed by the judge daemon |
+| JUDGE_TIMEOUT_MS | Per-request daemon response timeout (default 5000) |
+| JUDGE_CONNECT_RETRIES | Bounded connection-establishment retry count (default 2) |
 
 Required environment variables must be configured before startup.
 
-Database and socket settings are optional until their respective integrations are implemented.
+Database settings remain optional. Configure the socket path to enable daemon health checks and evaluation service operations.
 
 Never commit the actual `.env` file.
 
@@ -188,6 +190,10 @@ The backend provides centralized error handling for:
 - Oversized request bodies (HTTP 413).
 - Unknown routes (HTTP 404).
 - Unexpected server errors (HTTP 500).
+
+The daemon readiness endpoint is `GET /api/health/judge`. See
+[`backend-socket-client.md`](backend-socket-client.md) for socket protocol
+and client behavior.
 
 ## Architecture Notes
 
