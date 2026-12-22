@@ -5,7 +5,7 @@ const { applyMigrations } = require('../scripts/migrate');
 const { seedDevelopment } = require('../scripts/seed');
 const { createPool } = require('../src/config/database');
 
-test('migration runner commits all five migrations and skips already applied files', async () => {
+test('migration runner commits all six migrations and skips already applied files', async () => {
   const ledger = [];
   const calls = [];
   const client = {
@@ -18,9 +18,9 @@ test('migration runner commits all five migrations and skips already applied fil
     release() { calls.push('RELEASE'); }
   };
   const pool = { connect: async () => client };
-  assert.equal(await applyMigrations(pool), 5);
+  assert.equal(await applyMigrations(pool), 6);
   assert.equal(await applyMigrations(pool), 0);
-  assert.equal(ledger.length, 5);
+  assert.equal(ledger.length, 6);
   assert.equal(calls.filter(call => call === 'COMMIT').length, 2);
   ledger[0].checksum = 'changed';
   await assert.rejects(applyMigrations(pool), /missing or changed/);
@@ -48,7 +48,7 @@ test('PostgreSQL schema, seed, relationships and persistence', {
     await admin.query('CREATE SCHEMA ' + schema);
     created = true;
     pool = createPool(url, { options: '-c search_path=' + schema });
-    assert.equal(await applyMigrations(pool), 5);
+    assert.equal(await applyMigrations(pool), 6);
     assert.equal(await applyMigrations(pool), 0);
     const env = { NODE_ENV: 'development', SEED_STUDENT_PASSWORD: randomUUID(), SEED_INSTRUCTOR_PASSWORD: randomUUID() };
     await seedDevelopment(pool, env);
