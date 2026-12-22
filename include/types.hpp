@@ -4,6 +4,8 @@
 #include <string>
 #include <optional>
 #include <sys/types.h>
+#include <vector>
+#include <cstddef>
 
 namespace judgebox {
 
@@ -71,7 +73,14 @@ namespace judgebox {
 
        std::uint64_t maxStderrBytes = 64ULL * 1024;
    };
+struct TestCase {
+    std::string id;
+    std::string input;
+    std::string expectedOutput;
 
+    bool isHidden = false;
+    int position = 1;
+};
 
 
 
@@ -99,6 +108,7 @@ namespace judgebox {
 
        // Optional trusted per-job ceiling, validated against daemon configuration.
        std::optional<std::uint64_t> compileTimeoutMs;
+       std::vector<TestCase> testCases;
    };
 
 
@@ -154,6 +164,13 @@ namespace judgebox {
 
        std::string errorMessage;
    };
+   struct TestCaseResult {
+    std::string testCaseId;
+
+    Verdict verdict = Verdict::PENDING;
+
+    ExecutionResult execution;
+};
 
 
 // Complete evaluation result of a submission
@@ -174,6 +191,10 @@ namespace judgebox {
        std::optional<std::uint64_t> totalTimeMs;
 
        std::string message;
+       std::vector<TestCaseResult> testResults;
+
+std::size_t passedTests = 0;
+std::size_t failedTests = 0;
    };
 
 // Information maintained by the daemon about a worker

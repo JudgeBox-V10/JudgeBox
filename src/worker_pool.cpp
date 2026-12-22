@@ -22,6 +22,7 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "multi_test_evaluator.hpp"
 
 namespace judgebox {
 namespace {
@@ -133,13 +134,49 @@ EvaluationResult evaluate(Job job,int id,const JudgeConfig& config,bool& reusabl
             workspace=true;
             auto jobConfig=config;
             if(job.compileTimeoutMs)jobConfig.compileTimeoutMs=*job.compileTimeoutMs;
-            r.compilation=compile(job,jobConfig);
-            if(r.compilation.status==CompilationStatus::SUCCESS)
-                r.execution=execute(job,r.compilation,config);
-            r.verdict=generateVerdict(job,r.compilation,r.execution);
-            r.status=r.verdict==Verdict::IE?JobStatus::FAILED:JobStatus::COMPLETED;
-            if(r.verdict==Verdict::IE)
-                r.message=!r.compilation.errorMessage.empty()?r.compilation.errorMessage:r.execution.errorMessage;
+           // Compile once for the whole submission.
+r.compilation = compile(job, jobConfig);
+
+if (!job.testCases.empty()) {
+
+    // Multi-test evaluation.
+    MultiTestResult multi = evaluateTestCases(
+        job,
+        r.compilation,
+        job.testCases,
+        config
+    );
+
+    r.verdict = multi.verdict;
+
+    r.testResults = std::move(multi.results);
+
+    r.passedTests = multi.passed;
+    r.failedTests = multi.failed;
+
+    if (!multi.errorMessage.empty()) {
+        r.message = multi.errorMessage;
+    }
+
+} else {
+
+    // Keep compatibility with existing single-test jobs.
+    if (r.compilation.status ==
+        CompilationStatus::SUCCESS) {
+
+        r.execution = execute(
+            job,
+            r.compilation,
+            config
+        );
+    }
+
+    r.verdict = generateVerdict(
+        job,
+        r.compilation,
+        r.execution
+    );
+}
         }
     } catch(const std::exception& e) {internal(r,std::string("Evaluation exception: ")+e.what());}
     // Also handle partial workspace creation where rollback reported failure.

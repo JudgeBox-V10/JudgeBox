@@ -301,3 +301,16 @@ $(BUILD_DIR)/test_socketpair_daemon: tests/test_socketpair_daemon.cpp $(CORE_TES
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< $(CORE_TEST_OBJ) $(LDLIBS) -o $@
 test-socket-node-pair: $(BUILD_DIR)/test_socketpair_daemon
 	timeout 90s python3 tests/test_node_socketpair.py
+	.PHONY: test-multi
+
+MULTI_TEST_SRC := tests/test_multi_test_evaluator.cpp \
+    $(filter-out src/main.cpp,$(wildcard src/*.cpp))
+
+$(BUILD_DIR)/test_multi: $(MULTI_TEST_SRC) $(wildcard include/*.hpp)
+	mkdir -p $(BUILD_DIR)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(MULTI_TEST_SRC) $(LDLIBS) -o $@
+
+test-multi: $(BUILD_DIR)/test_multi
+	timeout 60s ./$(BUILD_DIR)/test_multi
+
+test: test-multi
