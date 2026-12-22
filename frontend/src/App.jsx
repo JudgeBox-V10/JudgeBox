@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ProblemManagement from "./components/ProblemManagement.jsx";
 
 const API = import.meta.env.VITE_API_URL || "";
 
@@ -71,13 +72,12 @@ export default function App() {
 
   if (user) {
     return (
-      <main>
-        <h1>JudgeBox</h1>
-        <p>Welcome, {user.name}.</p>
-        <p>Role: {user.role}</p>
-        <button onClick={logout}>Log out</button>
-        {message && <p role="alert">{message}</p>}
-      </main>
+      <div className="workspace-shell">
+        <header className="workspace-header"><div className="workspace-brand"><span className="workspace-mark" aria-hidden="true">J</span><span>JudgeBox</span></div><div className="workspace-account"><span>{user.name}<small>{user.role === "instructor" ? "Instructor" : "Student"}</small></span><button className="workspace-button workspace-quiet" onClick={logout}>Log out</button></div></header>
+        {message && <p className="workspace-alert" role="alert">{message}</p>}
+        <main className="workspace-main"><ProblemManagement role={user.role} /></main>
+        <footer className="workspace-footer">JudgeBox · Programming problem workspace</footer>
+      </div>
     );
   }
 
