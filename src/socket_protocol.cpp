@@ -281,6 +281,24 @@ std::string resultResponse(const Request& r,const EvaluationResult& v){
         ",\"output_encoding_loss\":"+((validUtf8(v.execution.stdoutData)&&validUtf8(v.execution.stderrData)&&validUtf8(v.compilation.diagnostics))?"false":"true")+
         ",\"stdout_truncated\":"+(v.execution.stdoutTruncated?"true":"false")+
         ",\"stderr_truncated\":"+(v.execution.stderrTruncated?"true":"false")+
-        ",\"compiler_diagnostics_truncated\":"+(v.compilation.diagnosticsTruncated?"true":"false")+"}");
+        ",\"compiler_diagnostics_truncated\":"+(v.compilation.diagnosticsTruncated?"true":"false")+
+        ",\"test_case_count\":"+std::to_string(v.testCaseResults.size())+
+        ",\"test_cases\":"+[&](){
+            std::string cases="[";
+            for(std::size_t i=0;i<v.testCaseResults.size();++i){
+                const auto& t=v.testCaseResults[i];
+                if(i)cases+=",";
+                cases+="{\"index\":"+std::to_string(t.index)+
+                    ",\"verdict\":"+quote(verdict(t.verdict))+
+                    ",\"execution_duration_ms\":"+num(t.execution.wallTimeMs)+
+                    ",\"cpu_time_ms\":"+num(t.execution.cpuTimeMs)+
+                    ",\"peak_memory_bytes\":"+num(t.execution.peakMemoryBytes)+
+                    ",\"exit_code\":"+num(t.execution.exitCode)+
+                    ",\"termination_signal\":"+num(t.execution.terminationSignal)+
+                    ",\"wall_time_exceeded\":"+(t.execution.wallTimeExceeded?"true":"false")+
+                    ",\"cpu_time_exceeded\":"+(t.execution.cpuTimeExceeded?"true":"false")+"}";
+            }
+            return cases+"]";
+        }()+"}");
 }
 }
