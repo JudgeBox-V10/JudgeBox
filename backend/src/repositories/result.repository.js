@@ -37,13 +37,14 @@ function createResultRepository(pool) {
       finally { client.release(); }
     },
     async listPublicForOwnedSubmission(submissionId, userId) {
-      const { rows } = await pool.query(`SELECT er.verdict, er.execution_time_ms, er.memory_bytes
+      const { rows } = await pool.query(`SELECT er.verdict, er.execution_time_ms, er.memory_bytes, tc.position
         FROM evaluation_results er
         JOIN submissions s ON s.id = er.submission_id
-        WHERE er.submission_id = $1 AND s.user_id = $2
-        ORDER BY er.created_at ASC, er.id ASC`, [submissionId, userId]);
+        JOIN test_cases tc ON tc.id = er.test_case_id AND tc.problem_id = er.problem_id
+        WHERE er.submission_id = $1 AND s.user_id = $2 AND tc.is_hidden = FALSE
+        ORDER BY tc.position ASC, er.id ASC`, [submissionId, userId]);
       return rows.map((row, index) => ({
-        test: index + 1,
+        test: safeInteger(row.position) || index + 1,
         verdict: row.verdict,
         executionTimeMs: safeInteger(row.execution_time_ms),
         memoryBytes: safeInteger(row.memory_bytes),
