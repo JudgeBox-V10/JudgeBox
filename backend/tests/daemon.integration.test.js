@@ -67,7 +67,7 @@ test("TECH-29 multi-test integration: returns ordered per-case verdicts from the
     const accepted = await service.submit({
       submissionId,
       language: "cpp",
-      sourceCode: "#include <iostream>\\nint main(){int n; if(!(std::cin>>n)) return 2; std::cout << n*2;}\\n",
+      sourceCode: "#include <iostream>\nint main(){int n; if(!(std::cin>>n)) return 2; std::cout << n*2;}\n",
       testCases: [
         { input: "2", expectedOutput: "4" },
         { input: "3", expectedOutput: "7" },
