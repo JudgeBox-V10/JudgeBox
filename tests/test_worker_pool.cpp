@@ -123,6 +123,35 @@ int main(){
     for(const auto& w:h.pool.getWorkers())require(pids.count(w.pid)==1,"worker PID unchanged");
     std::cout<<"PASS: CE, RE, TLE, WA, AC and persistent worker reuse\n";
 
+    // A multi-test job compiles once, then runs every case in a fresh child.
+    const auto compileCount=fixture.path/"compiler-count.txt";
+    const auto compilerWrapper=fixture.file("counting-g++.sh",
+        "#!/bin/sh\necho compile >> '${compileCount.string()}'\nexec /usr/bin/g++ \"$@\"\n");
+    fs::permissions(compilerWrapper,fs::perms::owner_read|fs::perms::owner_write|fs::perms::owner_exec);
+    const auto multiSource=fixture.file("multi.cpp",
+        "#include <iostream>\n#include <csignal>\nint main(){int n;if(!(std::cin>>n))return 1;if(n==3){for(;;){}}if(n==4){raise(SIGSEGV);}std::cout<<n*2;}\n");
+    JudgeConfig multiConfig=config;multiConfig.workerCount=1;
+    multiConfig.compilerPath=compilerWrapper.string();multiConfig.defaultLimits.wallTimeMs=150;
+    Harness multi(multiConfig);multi.start();
+    Job multiJob;multiJob.sourcePath=multiSource.string();multiJob.limits=multiConfig.defaultLimits;
+    multiJob.testCases={{"1","2"},{"2","5"},{"3","6"},{"4","8"}};
+    auto createdMulti=createJob(multiJob,multiConfig,error);
+    require(createdMulti.has_value(),"create multi-test job: "+error);
+    multi.add(*createdMulti);multi.until(1,30000);
+    const auto& multiResult=multi.results.at(createdMulti->id);
+    require(multiResult.testCaseResults.size()==4,"one result per test case");
+    require(multiResult.testCaseResults[0].verdict==Verdict::AC,"first case accepted");
+    require(multiResult.testCaseResults[1].verdict==Verdict::WA,"second case wrong answer");
+    require(multiResult.testCaseResults[2].verdict==Verdict::TLE,"third case timeout");
+    require(multiResult.testCaseResults[3].verdict==Verdict::RE,"fourth case runtime error");
+    require(multiResult.verdict==Verdict::TLE,"aggregate verdict uses most severe test outcome");
+    std::ifstream countInput(compileCount);std::string countLine;int compileCountValue=0;
+    while(std::getline(countInput,countLine))++compileCountValue;
+    require(compileCountValue==1,"multi-test submission compiled exactly once");
+    require(multi.pool.shutdown(error),"multi-test worker shutdown: "+error);
+    require(fs::is_empty(multiConfig.workspaceRoot),"multi-test workspace cleanup");
+    std::cout<<"PASS: compile once, isolated AC/WA/TLE/RE test cases, aggregate verdict and cleanup\n";
+
     auto huge=h.job(big,std::string(200000,'x'),std::string(150000,'i'));
     h.add(huge);h.until(11);
     require(h.results.at(huge.id).verdict==Verdict::AC&&h.results.at(huge.id).execution.stdoutData.size()==200000,"large framed job/result");
