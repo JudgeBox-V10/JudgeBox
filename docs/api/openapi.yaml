@@ -1,0 +1,236 @@
+openapi: 3.0.3
+info:
+  title: JudgeBox Backend API
+  version: 1.0.0
+  description: Submission and health API. The version identifies this documentation, and /api is unversioned.
+servers:
+  - url: http://localhost:3000
+    description: Example local backend
+paths:
+  /api/health:
+    get:
+      summary: Check backend health
+      responses:
+        '200':
+          description: Backend is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  message: {type: string}
+                  timestamp: {type: string, format: date-time}
+  /api/health/judge:
+    get:
+      summary: Check judge readiness
+      responses:
+        '200': {$ref: '#/components/responses/JudgeHealth'}
+        '503': {$ref: '#/components/responses/JudgeHealth'}
+  /api/submissions:
+    post:
+      summary: Create a submission
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: {type: string, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [problemId, language, sourceCode]
+              properties:
+                problemId: {type: string, format: uuid}
+                language: {type: string, enum: [cpp]}
+                sourceCode: {type: string, minLength: 1, description: Nonblank C++ source up to 256 KiB in UTF-8.}
+      responses:
+        '202': {$ref: '#/components/responses/Created'}
+        '200': {$ref: '#/components/responses/Created'}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      summary: List submissions
+      parameters:
+        - {in: query, name: problemId, schema: {type: string, format: uuid}}
+        - {in: query, name: verdict, schema: {$ref: '#/components/schemas/Verdict'}}
+        - {in: query, name: sort, schema: {type: string, enum: [newest, oldest], default: newest}}
+        - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+        - {in: query, name: pageSize, schema: {type: integer, minimum: 1, maximum: 50, default: 10}}
+      responses:
+        '200':
+          description: Paginated submission history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submissions:
+                    type: array
+                    items: {$ref: '#/components/schemas/HistoryItem'}
+                  pagination:
+                    type: object
+                    properties:
+                      page: {type: integer}
+                      pageSize: {type: integer}
+                      total: {type: integer}
+                      totalPages: {type: integer}
+        default: {$ref: '#/components/responses/Error'}
+  /api/submissions/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      summary: Retrieve submission details
+      responses:
+        '200':
+          description: Submission details and available results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission: {$ref: '#/components/schemas/Detail'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/submissions/{id}/status:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      summary: Retrieve lifecycle status
+      responses:
+        '200':
+          description: Current submission state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission: {$ref: '#/components/schemas/StatusItem'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/submissions/{id}/result:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      summary: Retrieve evaluation result
+      responses:
+        '200':
+          description: Pending or terminal result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: object
+                    properties:
+                      pending: {type: boolean}
+                      submission: {$ref: '#/components/schemas/ResultSubmission'}
+                      summary: {$ref: '#/components/schemas/Summary'}
+                      testResults: {type: array, items: {$ref: '#/components/schemas/TestResult'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/submissions/{id}/tests:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      summary: Retrieve available test results
+      responses:
+        '200':
+          description: Per-test results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submissionId: {type: string, format: uuid}
+                  testResults: {type: array, items: {$ref: '#/components/schemas/TestResult'}}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  parameters:
+    Id: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Created:
+      description: New submission (202) or matching replay (200)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              submission: {$ref: '#/components/schemas/StatusItem'}
+              duplicate: {type: boolean}
+    Error:
+      description: Request or server error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+                  fields: {type: array, items: {type: object}}
+              success: {type: boolean}
+              message: {type: string}
+    JudgeHealth:
+      description: Judge readiness, with HTTP 503 when unavailable
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: {type: boolean}
+              service: {type: string}
+              ready: {type: boolean}
+              error: {type: string}
+              code: {type: string}
+              timestamp: {type: string, format: date-time}
+  schemas:
+    Status: {type: string, enum: [QUEUED, COMPILING, RUNNING, COMPLETED, FAILED]}
+    Verdict: {type: string, nullable: true, enum: [AC, WA, CE, TLE, RE, IE, null]}
+    StatusItem:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        problemId: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/Status'}
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        createdAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time, nullable: true}
+    HistoryItem:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        problemId: {type: string, format: uuid}
+        problemTitle: {type: string}
+        status: {$ref: '#/components/schemas/Status'}
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        submittedAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time, nullable: true}
+    Detail:
+      allOf:
+        - {$ref: '#/components/schemas/HistoryItem'}
+        - type: object
+          properties:
+            sourceCode: {type: string}
+            language: {type: string, enum: [cpp]}
+            summary: {$ref: '#/components/schemas/Summary'}
+            testResults: {type: array, items: {$ref: '#/components/schemas/TestResult'}}
+    ResultSubmission:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/Status'}
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        completedAt: {type: string, format: date-time, nullable: true}
+    Summary:
+      type: object
+      properties:
+        totalTests: {type: integer}
+        passedTests: {type: integer}
+        failedTests: {type: integer}
+        maxExecutionTimeMs: {type: integer, nullable: true}
+        maxMemoryBytes: {type: integer, nullable: true}
+    TestResult:
+      type: object
+      properties:
+        test: {type: integer}
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        executionTimeMs: {type: integer, nullable: true}
+        memoryBytes: {type: integer, nullable: true}
