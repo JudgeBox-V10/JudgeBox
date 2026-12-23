@@ -11,7 +11,7 @@ function createLeaderboardRouter({ pool, authenticate, service } = {}) {
   router.use(authenticate || requireAuth(db), requireRole('student'));
   router.get('/', async (req, res, next) => {
     try {
-      const result = await leaderboard.list(req.query);
+      const result = await leaderboard.list(req.query, req.user.id);
       if (result.invalid) return res.status(400).json({ error: { code: 'INVALID_PAGINATION', message: 'page must be 1–1000000 and pageSize must be 1–100.' } });
       return res.json(result);
     } catch (error) { return next(error); }

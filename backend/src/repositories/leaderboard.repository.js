@@ -25,16 +25,16 @@ function publicEntry(row) {
 
 function createLeaderboardRepository(pool) {
   return {
-    async list(limit, offset) {
+    async list(limit, offset, currentUserId) {
       // The left join retains the total even when the requested page is empty.
       const { rows } = await pool.query(`${RANKED}
-        SELECT totals.total, page.name, page.rank, page.solved, page.accepted, page.attempts
+        SELECT totals.total, page.name, page.rank, page.solved, page.accepted, page.attempts, page.user_id = $3 AS is_current
         FROM (SELECT COUNT(*) AS total FROM ranked) totals
         LEFT JOIN LATERAL (
           SELECT * FROM ranked ORDER BY rank ASC, user_id ASC LIMIT $1 OFFSET $2
         ) page ON TRUE
-        ORDER BY page.rank ASC, page.user_id ASC`, [limit, offset]);
-      return { total: Number(rows[0]?.total || 0), entries: rows.filter(row => row.name != null).map(publicEntry) };
+        ORDER BY page.rank ASC, page.user_id ASC`, [limit, offset, currentUserId]);
+      return { total: Number(rows[0]?.total || 0), entries: rows.filter(row => row.name != null).map(row => ({ ...publicEntry(row), isCurrent: row.is_current === true })) };
     },
     async getStudent(userId) {
       const { rows } = await pool.query(`${RANKED}

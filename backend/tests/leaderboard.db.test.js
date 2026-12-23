@@ -21,17 +21,19 @@ test('PostgreSQL dense rankings, privacy, eligibility and live updates', {
         ('c','p1','COMPLETED','AC'),('c','p2','COMPLETED','WA'),
         ('d','p1','FAILED','IE'),('d','p2','QUEUED',NULL),('i','p1','COMPLETED','AC')`);
     const repo = createLeaderboardRepository(client);
-    const first = await repo.list(2, 0);
+    const first = await repo.list(2, 0, 'a');
     assert.equal(first.total, 3);
     assert.deepEqual(first.entries.map(x => [x.name, x.rank]), [['Alice',1],['Bob',2]]);
-    const second = await repo.list(2, 2);
+    const second = await repo.list(2, 2, 'a');
+    assert.equal(first.entries[0].isCurrent, true);
+    assert.equal(first.entries[1].isCurrent, false);
     assert.equal(second.entries[0].solved, 1);
     assert.equal(second.entries[0].accepted, 1);
     assert.equal(second.entries[0].rank, 2);
     assert.deepEqual(await repo.getStudent('d'), { name: 'Dan', rank: null, solved: 0, accepted: 0, attempts: 0, acceptanceRate: 0 });
     assert.equal(await repo.getStudent('i'), null);
-    assert.deepEqual(await repo.list(2, 99), { total: 3, entries: [] });
-    assert.deepEqual(Object.keys(first.entries[0]).sort(), ['acceptanceRate','accepted','attempts','name','rank','solved'].sort());
+    assert.deepEqual(await repo.list(2, 99, 'a'), { total: 3, entries: [] });
+    assert.deepEqual(Object.keys(first.entries[0]).sort(), ['acceptanceRate','accepted','attempts','name','rank','solved','isCurrent'].sort());
     await client.query("INSERT INTO users VALUES ('f','Finn','student','private'); INSERT INTO submissions VALUES ('f','p1','COMPLETED','AC',NULL),('f','p1','COMPLETED','AC',NULL),('f','p2','COMPLETED','WA',NULL),('f','p2','COMPLETED','WA',NULL)");
     assert.equal((await repo.getStudent('f')).rank, 3, 'fewer attempts wins an equal-rate tie');
     await client.query("INSERT INTO submissions VALUES ('d','p2','COMPLETED','AC',NULL),('d','p3','COMPLETED','AC',NULL)");
