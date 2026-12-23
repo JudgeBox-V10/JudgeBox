@@ -6,6 +6,7 @@ function createSubmissionController({ submissionService }) {
       const outcome = await submissionService.submit({ userId: req.user.id, body: req.body, idempotencyKey: key });
       if (outcome.validationError) return res.status(400).json({ error: { code: "INVALID_INPUT", message: "Check the submitted fields.", fields: outcome.validationError } });
       if (outcome.notFound) return res.status(404).json({ error: { code: "PROBLEM_NOT_FOUND", message: "The requested problem does not exist." } });
+      if (outcome.unavailable) return res.status(409).json({ error: { code: "PROBLEM_NOT_AVAILABLE", message: "Problem is not available for evaluation." } });
       if (outcome.conflict) return res.status(409).json({ error: { code: "IDEMPOTENCY_CONFLICT", message: "This key was used for a different problem." } });
       return res.status(outcome.duplicate ? 200 : 202).json({ submission: {
         id: outcome.submission.id, problemId: outcome.submission.problem_id, status: outcome.submission.status,

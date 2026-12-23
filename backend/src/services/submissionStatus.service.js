@@ -28,7 +28,10 @@ function createSubmissionStatusService({ submissionRepository, resultRepository 
       const memoryValues = testResults.map(item => item.memoryBytes).filter(Number.isSafeInteger);
       return { pending: false,
         submission: { id: submission.id, status: submission.status, verdict: submission.verdict, completedAt: submission.completed_at },
-        summary: { totalTests: testResults.length, passedTests: testResults.filter(item => item.verdict === "AC").length,
+        summary: { totalTests: Number.isInteger(submission.passed_test_count) && Number.isInteger(submission.failed_test_count)
+            ? submission.passed_test_count + submission.failed_test_count : testResults.length,
+          passedTests: Number.isInteger(submission.passed_test_count) ? submission.passed_test_count : testResults.filter(item => item.verdict === "AC").length,
+          failedTests: Number.isInteger(submission.failed_test_count) ? submission.failed_test_count : testResults.filter(item => item.verdict !== "AC").length,
           maxExecutionTimeMs: executionTimes.length ? Math.max(...executionTimes) : null,
           maxMemoryBytes: memoryValues.length ? Math.max(...memoryValues) : null },
         testResults };

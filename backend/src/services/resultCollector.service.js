@@ -10,7 +10,7 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
     inFlight.add(job.id);
     try {
       // Always reload trusted cases so result IDs can be reconstructed after a backend restart.
-      const cases = await submissionRepository.getTrustedTestCases(job.problem_id);
+      const cases = await submissionRepository.getTrustedTestCases(job.id);
       if (!cases.length) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
       const trustedCases = cases.map(testCase => ({
         testCaseId: testCase.id, input: testCase.input, expectedOutput: testCase.expected_output,
@@ -18,6 +18,11 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
       if (!job.daemon_accepted_at) {
         await evaluationService.submitEvaluation({
           submissionId: job.id, sourceCode: job.source_code, language: job.language, testCases: trustedCases,
+          ...((job.evaluation_time_limit_ms && job.evaluation_memory_limit_bytes) ? { limits: {
+            wall_time_ms: Number(job.evaluation_time_limit_ms),
+            cpu_time_seconds: Math.ceil(Number(job.evaluation_time_limit_ms) / 1000),
+            memory_mib: Number(job.evaluation_memory_limit_bytes) / 1048576,
+          } } : {}),
         });
         await submissionRepository.markDaemonAccepted(job.id);
       }
@@ -34,6 +39,9 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
       if (result.status === "COMPLETED" || result.verdict) await resultRepository.persistFinal(job.id, job.problem_id, result);
     } catch (error) {
       logger.error?.("Submission result collection failed", { submissionId: job.id, code: error.code || error.name });
+      if (["INVALID_DAEMON_RESPONSE", "INVALID_TEST_CASE_MAPPING"].includes(error.code) || error instanceof TypeError) {
+        await submissionRepository.updateStatus(job.id, "FAILED");
+      }
     } finally { inFlight.delete(job.id); }
   }
   async function poll() {
