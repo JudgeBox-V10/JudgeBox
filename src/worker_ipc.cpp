@@ -126,6 +126,15 @@ bool serializeJob(const Job& j,std::string& payload,std::string& error) {
     for (const auto& test : j.testCases) { w.str(test.input); w.opt(test.expectedOutput); }
     writeLimits(w,j.limits);w.str(j.workspacePath);w.en(j.status);w.u(j.submittedAtMs);w.opt(j.compileTimeoutMs);
     payload=std::move(w.data);return true;
+    w.u(j.testCases.size());
+
+for (const auto& tc : j.testCases) {
+    w.str(tc.id);
+    w.str(tc.input);
+    w.str(tc.expectedOutput);
+    w.b(tc.isHidden);
+    w.val(tc.position);
+}
 }
 bool deserializeJob(const std::string& payload,Job& j,std::string& error) {
     error.clear();Reader r{payload};Job value;
@@ -140,6 +149,28 @@ bool deserializeJob(const std::string& payload,Job& j,std::string& error) {
     readLimits(r,value.limits);value.workspacePath=r.str();r.en(value.status,JobStatus::FAILED);value.submittedAtMs=r.u();r.opt(value.compileTimeoutMs);
     if(!r.complete()) return bad(error,"Invalid job payload.");
     j=std::move(value);return true;
+    const auto count = r.u();
+
+if (!r.ok || count > 1000) {
+    return bad(error, "Invalid test case count.");
+}
+
+for (std::uint64_t i = 0; i < count; ++i) {
+
+    TestCase tc;
+
+    tc.id = r.str();
+    tc.input = r.str();
+    tc.expectedOutput = r.str();
+    tc.isHidden = r.b();
+    r.val(tc.position);
+
+    if (!r.ok) {
+        return bad(error, "Invalid test case payload.");
+    }
+
+    value.testCases.push_back(std::move(tc));
+}
 }
 bool serializeResult(const EvaluationResult& result,std::string& payload,std::string& error) {
     error.clear();Writer w;
@@ -150,6 +181,19 @@ bool serializeResult(const EvaluationResult& result,std::string& payload,std::st
         w.u(test.index); w.en(test.verdict); writeExecution(w,test.execution);
     }
     payload=std::move(w.data);return true;
+    w.u(result.testResults.size());
+
+for (const auto& tc : result.testResults) {
+
+    w.str(tc.testCaseId);
+
+    w.en(tc.verdict);
+
+    writeExecution(w, tc.execution);
+}
+
+w.u(result.passedTests);
+w.u(result.failedTests);
 }
 bool deserializeResult(const std::string& payload,EvaluationResult& result,std::string& error) {
     error.clear();Reader r{payload};EvaluationResult value;
@@ -168,6 +212,31 @@ bool deserializeResult(const std::string& payload,EvaluationResult& result,std::
     }
     if(!r.complete()) return bad(error,"Invalid evaluation result payload.");
     result=std::move(value);return true;
+    const auto count = r.u();
+
+if (!r.ok || count > 1000) {
+    return bad(error, "Invalid result count.");
+}
+
+for (std::uint64_t i = 0; i < count; ++i) {
+
+    TestCaseResult tc;
+
+    tc.testCaseId = r.str();
+
+    r.en(tc.verdict, Verdict::IE);
+
+    readExecution(r, tc.execution);
+
+    if (!r.ok) {
+        return bad(error, "Invalid test result.");
+    }
+
+    value.testResults.push_back(std::move(tc));
+}
+
+value.passedTests = r.u();
+value.failedTests = r.u();
 }
 bool encodeMessage(const IPCMessage& m,IPCBuffer& b,std::string& error) {
     error.clear();

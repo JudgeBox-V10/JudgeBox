@@ -6,6 +6,10 @@
 #include <optional>
 #include <sys/types.h>
 #include <vector>
+<<<<<<< HEAD
+#include <cstddef>
+=======
+>>>>>>> origin/feat/TECH-38-multitest-os-core
 
 namespace judgebox {
 
@@ -73,7 +77,14 @@ namespace judgebox {
 
        std::uint64_t maxStderrBytes = 64ULL * 1024;
    };
+struct TestCase {
+    std::string id;
+    std::string input;
+    std::string expectedOutput;
 
+    bool isHidden = false;
+    int position = 1;
+};
 
 
 
@@ -110,6 +121,7 @@ namespace judgebox {
 
        // Optional trusted per-job ceiling, validated against daemon configuration.
        std::optional<std::uint64_t> compileTimeoutMs;
+       std::vector<TestCase> testCases;
    };
 
 
@@ -165,6 +177,13 @@ namespace judgebox {
 
        std::string errorMessage;
    };
+   struct TestCaseResult {
+    std::string testCaseId;
+
+    Verdict verdict = Verdict::PENDING;
+
+    ExecutionResult execution;
+};
 
 
 // Per-test execution outcome; compilation is shared by the complete job.
@@ -192,12 +211,14 @@ namespace judgebox {
        std::optional<std::uint64_t> totalTimeMs;
 
        std::string message;
+     
 
        // Ordered per-test results; execution mirrors the first case for compatibility.
        std::vector<TestCaseResult> testCaseResults;
+
    };
 
-// Information maintained by the daemon about a worker
+// Information maintained by the daemon about a workerqq
    struct WorkerInfo {
 
        int id = 0;
