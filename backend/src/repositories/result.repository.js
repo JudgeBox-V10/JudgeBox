@@ -23,19 +23,22 @@ function createResultRepository(pool) {
         for (const item of testResults) {
           if (!item.testCaseId || !ALLOWED_VERDICTS.has(item.verdict || result.verdict)) throw new Error("Evaluation service returned an invalid test result.");
           await client.query(`INSERT INTO evaluation_results
-            (submission_id, test_case_id, problem_id, verdict, execution_time_ms, memory_bytes, exit_code, termination_signal, actual_output, compiler_diagnostics, runtime_diagnostics)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+            (submission_id, test_case_id, problem_id, verdict, execution_time_ms, memory_bytes, exit_code, termination_signal, actual_output, compiler_diagnostics, runtime_diagnostics, cpu_time_ms)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
             ON CONFLICT (submission_id, test_case_id) DO NOTHING`, [
             submissionId, item.testCaseId, problemId, item.verdict || result.verdict,
             safeInteger(item.executionTimeMs), safeInteger(item.memoryBytes),
             Number.isInteger(item.exitCode) ? item.exitCode : null,
             Number.isInteger(item.terminationSignal) && item.terminationSignal > 0 ? item.terminationSignal : null,
-            boundedText(item.actualOutput, 1024 * 1024), boundedText(item.compilerDiagnostics, 64 * 1024), boundedText(item.runtimeDiagnostics, 64 * 1024),
+            boundedText(item.actualOutput, 1024 * 1024), boundedText(item.compilerDiagnostics, 64 * 1024), boundedText(item.runtimeDiagnostics, 64 * 1024), safeInteger(item.cpuTimeMs),
           ]);
         }
         const terminalStatus = result.internalFailure || result.verdict === "IE" ? "FAILED" : "COMPLETED";
-        await client.query("UPDATE submissions SET verdict = $2, status = $3, completed_at = NOW() WHERE id = $1 AND status NOT IN ('COMPLETED', 'FAILED')",
-          [submissionId, result.verdict, terminalStatus]);
+        await client.query(`UPDATE submissions SET verdict = $2, status = $3, completed_at = NOW(),
+          passed_test_count = $4, failed_test_count = $5 WHERE id = $1 AND status NOT IN ('COMPLETED', 'FAILED')`,
+          [submissionId, result.verdict, terminalStatus,
+            testResults.filter(item => item.verdict === "AC").length,
+            testResults.filter(item => item.verdict !== "AC").length]);
         await client.query("COMMIT"); return { duplicate: false };
       } catch (error) { await client.query("ROLLBACK").catch(() => {}); throw error; }
       finally { client.release(); }

@@ -42,6 +42,17 @@ function createBackendEvaluationAdapter(judge) {
         throw error;
       }
 
+      if (!compilationFailed && !internalFailureWithoutCaseResults) {
+        const precedence = ["AC", "WA", "RE", "TLE", "CE", "IE"];
+        const aggregate = result.testCases.reduce((worst, item) =>
+          precedence.indexOf(item.verdict) > precedence.indexOf(worst) ? item.verdict : worst, "AC");
+        if (!result.testCases.length || aggregate !== result.verdict ||
+            result.testCases.some(item => !precedence.includes(item.verdict))) {
+          const error = new Error("Inconsistent aggregate evaluation verdict.");
+          error.code = "INVALID_TEST_CASE_MAPPING";
+          throw error;
+        }
+      }
       const testResults = compilationFailed || internalFailureWithoutCaseResults
         ? trustedTestCases.map((item, index) => ({
             testCaseId: item.testCaseId,
@@ -61,6 +72,7 @@ function createBackendEvaluationAdapter(judge) {
             verdict: item.verdict,
             executionTimeMs: item.durationMs,
             memoryBytes: item.peakMemoryBytes,
+            cpuTimeMs: item.cpuTimeMs,
             exitCode: item.exitCode,
             terminationSignal: item.terminationSignal,
             compilerDiagnostics: result.compilation.diagnostics,
