@@ -1,3 +1,4 @@
+const env = require("../config/env");
 const { getPool } = require("../config/database");
 const { createSubmissionRepository } = require("../repositories/submission.repository");
 const { createResultRepository } = require("../repositories/result.repository");
@@ -16,9 +17,9 @@ function getResultCollector() {
       submissionRepository: createSubmissionRepository(pool),
       resultRepository: createResultRepository(pool),
       evaluationService,
-      intervalMs: Number(process.env.RESULT_COLLECTOR_INTERVAL_MS || 2000),
-      batchSize: Number(process.env.RESULT_COLLECTOR_BATCH_SIZE || 10),
-      concurrency: Number(process.env.RESULT_COLLECTOR_CONCURRENCY || 2),
+      intervalMs: env.resultCollectorIntervalMs,
+      batchSize: env.resultCollectorBatchSize,
+      concurrency: env.resultCollectorConcurrency,
     });
   }
   return collector;
