@@ -25,6 +25,8 @@ export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
     };
 
     if (!UUID_PATTERN.test(id || "")) {
+      setStatus(null);
+      setResult(null);
       setError("That submission ID is not valid.");
       setLoading(false);
       setPolling(false);
@@ -37,7 +39,7 @@ export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
       try {
         const response = await submissionsApi.status(id, { signal: controller.signal });
         const submission = response?.submission;
-        if (!submission || !VALID_STATUS.has(submission.status) || submission.id !== id) throw new Error("The backend returned an invalid submission status.");
+        if (!submission || !VALID_STATUS.has(submission.status) || submission.id?.toLowerCase() !== id.toLowerCase()) throw new Error("The backend returned an invalid submission status.");
         if (!active) return;
         setStatus(submission);
         setError("");
