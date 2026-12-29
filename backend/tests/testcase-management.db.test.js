@@ -96,6 +96,10 @@ test('TECH-37 PostgreSQL-backed test-case API authorization, validation, lifecyc
 
     const publicCase = await request(app).post(`/api/problems/${problem.id}/testcases`).set(asUser(owner))
       .send({ input: '4 6\n', expected_output: '10\n', position: 2, is_hidden: false }).expect(201);
+    const notReady = await request(app).patch(`/api/problems/${problem.id}/status`).set(asUser(owner))
+      .send({ status: 'PUBLISHED' }).expect(409);
+    assert.equal(notReady.body.error.code, 'PUBLISH_NOT_READY');
+    assert.ok(JSON.stringify(notReady.body).includes('hidden evaluation test case'));
     const hiddenCase = await request(app).post(`/api/problems/${problem.id}/testcases`).set(asUser(owner))
       .send({ input: 'hidden-secret-input', expected_output: 'hidden-secret-output', position: 3, is_hidden: true }).expect(201);
     const publicId = publicCase.body.testCase.id;

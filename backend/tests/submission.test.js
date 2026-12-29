@@ -29,6 +29,16 @@ describe("TECH-34 submission workflow", () => {
     const result = await service.submit({ userId: "u", body, idempotencyKey: "same" });
     assert.equal(result.duplicate, true); assert.equal(result.submission, existing);
   });
+  test("unpublished and unsupported-limit problems do not enqueue evaluation", async () => {
+    let wake = 0;
+    const service = createSubmissionService({
+      submissionRepository: { async create() { return { notPublished: true }; } },
+      evaluationService: { wake() { wake++; } },
+    });
+    const result = await service.submit({ userId: "u", body });
+    assert.equal(result.notPublished, true);
+    assert.equal(wake, 0);
+  });
   test("new submission response uses HTTP 202", async () => {
     const controller = createSubmissionController({ submissionService: { async submit() {
       return { submission: { id: "id", problem_id: "p", status: "QUEUED", created_at: "now" }, duplicate: false };

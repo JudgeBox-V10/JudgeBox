@@ -1,4 +1,13 @@
 const TERMINAL = new Set(["COMPLETED", "FAILED"]);
+const MIB = 1024 * 1024;
+function daemonLimits(job) {
+  const wallTimeMs = Number(job.time_limit_ms);
+  const memoryBytes = Number(job.memory_limit_bytes);
+  const memoryMiB = memoryBytes / MIB;
+  if (!Number.isSafeInteger(wallTimeMs) || wallTimeMs < 10 || wallTimeMs > 5000 ||
+      !Number.isSafeInteger(memoryBytes) || !Number.isInteger(memoryMiB) || memoryMiB < 1 || memoryMiB > 128) return null;
+  return { wall_time_ms: wallTimeMs, memory_mib: memoryMiB };
+}
 function createResultCollector({ submissionRepository, resultRepository, evaluationService, intervalMs = 2000, batchSize = 10, concurrency = 2, logger = console }) {
   if (!Number.isInteger(intervalMs) || intervalMs < 100 || intervalMs > 60000) throw new Error("intervalMs must be between 100 and 60000.");
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 100) throw new Error("batchSize must be between 1 and 100.");
@@ -16,8 +25,14 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
         testCaseId: testCase.id, input: testCase.input, expectedOutput: testCase.expected_output,
       }));
       if (!job.daemon_accepted_at) {
+        const limits = daemonLimits(job);
+        if (!limits) {
+          await submissionRepository.updateStatus(job.id, "FAILED");
+          return;
+        }
         await evaluationService.submitEvaluation({
           submissionId: job.id, sourceCode: job.source_code, language: job.language, testCases: trustedCases,
+          limits,
         });
         await submissionRepository.markDaemonAccepted(job.id);
       }
@@ -54,4 +69,4 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
     async stop() { stopped = true; if (timer) clearInterval(timer); timer = null; while (running) await new Promise(resolve => setTimeout(resolve, 10)); },
   };
 }
-module.exports = { createResultCollector };
+module.exports = { createResultCollector, daemonLimits };
