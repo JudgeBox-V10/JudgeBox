@@ -1,3 +1,4 @@
+const { summarizeResults } = require("./resultSummary");
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const VERDICTS=new Set(["AC","WA","CE","TLE","RE","IE"]);
 function safeNumber(v){if(v===null||v===undefined)return null;const n=Number(v);return Number.isSafeInteger(n)&&n>=0?n:null;}
@@ -20,9 +21,8 @@ function createSubmissionHistoryService({repository}) {
    const s=await repository.getOwnedDetails(id,userId);if(!s)return null;
    const rows=await repository.listTestResultsForOwnedSubmission(id,userId);
    const testResults=rows.map((r,i)=>({test:Number(r.position)||i+1,verdict:r.verdict,executionTimeMs:safeNumber(r.executionTimeMs),memoryBytes:safeNumber(r.memoryBytes)}));
-   const times=testResults.map(x=>x.executionTimeMs).filter(Number.isSafeInteger),mem=testResults.map(x=>x.memoryBytes).filter(Number.isSafeInteger);
    return {id:s.id,problemId:s.problemId,problemTitle:s.problemTitle,sourceCode:s.sourceCode,language:s.language,status:s.status,verdict:s.verdict,submittedAt:s.submittedAt,completedAt:s.completedAt,
-    summary:{totalTests:testResults.length,passedTests:testResults.filter(x=>x.verdict==="AC").length,failedTests:testResults.filter(x=>x.verdict!=="AC").length,maxExecutionTimeMs:times.length?Math.max(...times):null,maxMemoryBytes:mem.length?Math.max(...mem):null},testResults};
+    summary:summarizeResults(s,testResults),testResults};
   },
   async testResults(id,userId){const result=await this.detail(id,userId);return result?{submissionId:result.id,testResults:result.testResults}:null;}
  };

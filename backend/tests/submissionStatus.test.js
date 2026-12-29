@@ -62,7 +62,8 @@ test("public result repository excludes hidden cases and preserves configured te
   };
   const results = await createResultRepository(repository).listPublicForOwnedSubmission(id, "student-1");
   assert.ok(sql.includes("tc.is_hidden = FALSE"));
-  assert.ok(sql.includes("ORDER BY tc.position ASC"));
+  assert.ok(sql.includes("COALESCE(stc.is_hidden, tc.is_hidden) = FALSE"));
+  assert.ok(sql.includes("ORDER BY COALESCE(stc.position, tc.position) ASC"));
   assert.deepEqual(results, [
     { test: 1, verdict: "AC", executionTimeMs: 12, memoryBytes: 2048 },
     { test: 3, verdict: "WA", executionTimeMs: 18, memoryBytes: 4096 },

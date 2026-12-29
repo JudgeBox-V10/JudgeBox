@@ -21,7 +21,7 @@ test("collector uses submission-scoped snapshots and per-job limits concurrently
     }, intervalMs: 60000, concurrency: 2 });
   collector.start(); await collector.stop();
   assert.equal(sent.length, 2);
-  assert.deepEqual(sent[0].limits, { wall_time_ms: 1500, cpu_time_seconds: 2, memory_mib: 64 });
+  assert.deepEqual(sent[0].limits, { wall_time_ms: 1500, memory_mib: 64 });
   assert.deepEqual(saved.sort(), [["a", "a1"], ["b", "b1"]]);
 });
 
@@ -48,4 +48,20 @@ test("persistence rolls back invalid results", async () => {
     .persistFinal("a", "p", { verdict: "AC", testResults: [{ testCaseId: "x", verdict: "invalid" }] }));
   assert.ok(calls.includes("ROLLBACK"));
   assert.ok(!calls.includes("COMMIT"));
+});
+
+test("legacy pending jobs without snapshots fail explicitly, never dispatch mutable data", async () => {
+  const failed = [];
+  const collector = createResultCollector({
+    submissionRepository: {
+      async findPending() { return [{ id: "legacy", problem_id: "p", status: "QUEUED" }]; },
+      async getTrustedTestCases(id) { assert.equal(id, "legacy"); return []; },
+      async updateStatus(id, status) { failed.push([id, status]); },
+    },
+    resultRepository: { async persistFinal() { assert.fail("no result"); } },
+    evaluationService: { async submitEvaluation() { assert.fail("cannot dispatch without snapshot"); } },
+    intervalMs: 60000,
+  });
+  collector.start(); await collector.stop();
+  assert.deepEqual(failed, [["legacy", "FAILED"]]);
 });

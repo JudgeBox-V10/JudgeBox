@@ -12,6 +12,7 @@ CREATE TABLE submission_test_cases (
   position integer NOT NULL CHECK (position > 0),
   input text NOT NULL,
   expected_output text NOT NULL,
+  is_hidden boolean NOT NULL,
   PRIMARY KEY (submission_id, test_case_id),
   UNIQUE (submission_id, position),
   FOREIGN KEY (submission_id, problem_id) REFERENCES submissions(id, problem_id) ON DELETE CASCADE,

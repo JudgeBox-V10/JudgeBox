@@ -44,12 +44,13 @@ function createResultRepository(pool) {
       finally { client.release(); }
     },
     async listPublicForOwnedSubmission(submissionId, userId) {
-      const { rows } = await pool.query(`SELECT tc.position, er.verdict, er.execution_time_ms, er.memory_bytes
+      const { rows } = await pool.query(`SELECT COALESCE(stc.position, tc.position) AS position, er.verdict, er.execution_time_ms, er.memory_bytes
         FROM submissions s
         JOIN evaluation_results er ON er.submission_id = s.id AND er.problem_id = s.problem_id
         JOIN test_cases tc ON tc.id = er.test_case_id AND tc.problem_id = s.problem_id
-        WHERE s.id = $1 AND s.user_id = $2 AND tc.is_hidden = FALSE
-        ORDER BY tc.position ASC`, [submissionId, userId]);
+        LEFT JOIN submission_test_cases stc ON stc.submission_id = s.id AND stc.test_case_id = er.test_case_id
+        WHERE s.id = $1 AND s.user_id = $2 AND tc.is_hidden = FALSE AND COALESCE(stc.is_hidden, tc.is_hidden) = FALSE
+        ORDER BY COALESCE(stc.position, tc.position) ASC`, [submissionId, userId]);
       return rows.map(row => ({
         test: safeInteger(row.position),
         verdict: ALLOWED_VERDICTS.has(row.verdict) ? row.verdict : "IE",
