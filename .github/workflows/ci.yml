@@ -54,6 +54,10 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
           docker compose build
+          trap 'docker compose logs --tail=100; docker compose down -v' EXIT
+          docker compose up -d --wait --wait-timeout 180
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/health/ready
+          curl --fail --silent --show-error http://127.0.0.1:8080/
 
       # Express backend checks
       - name: Set up Node.js
