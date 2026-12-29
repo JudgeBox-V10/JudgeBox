@@ -31,6 +31,15 @@ function createTestCaseRouter({ pool, repository, authenticate } = {}) {
       req.problem = problem; req.ownsProblem = owns; return next();
     } catch (error) { return next(error); }
   }
+  function requireEditableProblem(req, res, next) {
+    if (!req.ownsProblem) {
+      return res.status(404).json({ error: { code: "PROBLEM_NOT_FOUND", message: "Problem not found." } });
+    }
+    if (req.problem.status === "ARCHIVED") {
+      return res.status(409).json({ error: { code: "ARCHIVED_PROBLEM", message: "Archived problems cannot be edited." } });
+    }
+    return next();
+  }
   async function loadTestCase(req, res, next) {
     try {
       const parsed = uuidSchema.safeParse(req.params.testCaseId);
@@ -50,9 +59,8 @@ function createTestCaseRouter({ pool, repository, authenticate } = {}) {
     try { return res.status(200).json({ testCases: await repo.listTestCases(req.problem.id, req.ownsProblem) }); }
     catch (error) { return next(error); }
   });
-  router.post("/problems/:id/testcases", parseTestCaseBody, authenticated, instructor, loadProblem, async (req, res, next) => {
+  router.post("/problems/:id/testcases", authenticated, instructor, loadProblem, requireEditableProblem, parseTestCaseBody, async (req, res, next) => {
     try {
-      if (!req.ownsProblem) return res.status(404).json({ error: { code: "PROBLEM_NOT_FOUND", message: "Problem not found." } });
       const parsed = testCaseSchema.safeParse(req.body);
       if (!parsed.success) return sendValidationError(res, parsed);
       return res.status(201).json({ testCase: await repo.createTestCase(req.problem.id, parsed.data) });
@@ -61,7 +69,7 @@ function createTestCaseRouter({ pool, repository, authenticate } = {}) {
       return next(error);
     }
   });
-  router.patch("/testcases/:testCaseId", parseTestCaseBody, authenticated, instructor, loadTestCase, async (req, res, next) => {
+  router.patch("/testcases/:testCaseId", authenticated, instructor, loadTestCase, parseTestCaseBody, async (req, res, next) => {
     try {
       const parsed = updateTestCaseSchema.safeParse(req.body);
       if (!parsed.success) return sendValidationError(res, parsed);

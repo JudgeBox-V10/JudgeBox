@@ -8,12 +8,12 @@ const { createPool } = require('../src/config/database');
 const { applyMigrations } = require('../scripts/migrate');
 const { seedDevelopment } = require('../scripts/seed');
 const { createProblemRepository } = require('../src/repositories/problem.repository');
+const { createSubmissionRepository } = require('../src/repositories/submission.repository');
 const { createProblemService } = require('../src/services/problem.service');
 const createProblemsRouter = require('../src/routes/problems.routes');
 const { createTestCaseRouter } = require('../src/routes/testcase.routes');
 
 const MIB = 1024 * 1024;
-const migrationsDirectory = require('node:path').resolve(__dirname, '../../database/migrations');
 
 function createTestApp(pool, users) {
   const app = express();
@@ -83,6 +83,12 @@ test('TECH-37 PostgreSQL-backed test-case API authorization, validation, lifecyc
       .send(problemBody('TECH-37 Publishable Test Case Problem')).expect(201);
     const problem = created.body.problem;
     assert.equal(problem.status, 'DRAFT');
+    await request(app).post(`/api/problems/${problem.id}/testcases`)
+      .set('Content-Type', 'application/json').send('{"input":').expect(401);
+    await request(app).post(`/api/problems/${problem.id}/testcases`).set('x-test-user', student.id)
+      .set('Content-Type', 'application/json').send('{"input":').expect(403);
+    await request(app).patch('/api/testcases/not-a-uuid').set('x-test-user', student.id)
+      .set('Content-Type', 'application/json').send('{"input":').expect(403);
     await request(app).get('/api/problems/not-a-uuid/testcases').set(asUser(student))
       .expect(400).expect(response => assert.equal(response.body.error.code, 'INVALID_ID'));
     await request(app).get(`/api/problems/${problem.id}/testcases`).set(asUser(student))
@@ -157,6 +163,10 @@ test('TECH-37 PostgreSQL-backed test-case API authorization, validation, lifecyc
     assert.deepEqual(publishedStudentCases.body.testCases.map(item => item.position), [1, 5]);
     assert.equal(JSON.stringify(publishedStudentCases.body).includes('hidden-secret'), false);
     assert.equal(JSON.stringify(publishedStudentCases.body).includes(exactBoundaryInput), false);
+    const trustedCases = await createSubmissionRepository(pool).getTrustedTestCases(problem.id);
+    assert.equal(trustedCases.some(item => item.id === hiddenId && item.input === 'hidden-secret-updated-input'), true);
+    assert.equal(trustedCases.some(item => item.id === boundary.body.testCase.id), true);
+    assert.equal(publishedStudentCases.body.testCases.some(item => item.id === hiddenId), false);
 
     const secondOwnerProblem = (await request(app).post('/api/problems').set(asUser(otherInstructor))
       .send(problemBody('Other Instructor Draft')).expect(201)).body.problem;
@@ -180,6 +190,9 @@ test('TECH-37 PostgreSQL-backed test-case API authorization, validation, lifecyc
       .send({ input: 'archive-secret', expected_output: 'archive-secret', position: 2, is_hidden: true }).expect(201)).body.testCase;
     await request(app).patch(`/api/problems/${archivedProblem.id}/status`).set(asUser(owner))
       .send({ status: 'ARCHIVED' }).expect(200);
+    const archivedCreate = await request(app).post(`/api/problems/${archivedProblem.id}/testcases`).set(asUser(owner))
+      .send({ input: 'archive-create', expected_output: 'archive-create', position: 3 }).expect(409);
+    assert.equal(archivedCreate.body.error.code, 'ARCHIVED_PROBLEM');
     await request(app).get(`/api/problems/${archivedProblem.id}/testcases`).set(asUser(student)).expect(404);
     const archivedOwnerCases = await request(app).get(`/api/problems/${archivedProblem.id}/testcases`).set(asUser(owner)).expect(200);
     assert.equal(archivedOwnerCases.body.testCases.some(item => item.id === archivedHidden.id), true);
