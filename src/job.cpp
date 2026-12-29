@@ -50,6 +50,11 @@ bool validateJob(const Job& job, const JudgeConfig& config,
     if (config.maxSourceBytes == 0 || config.maxInputBytes == 0 ||
         config.maxExpectedOutputBytes == 0)
         return fail("Invalid submission size configuration.");
+    const auto maxTimeoutMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::duration::max() / 2).count();
+    if (config.compileTimeoutMs == 0 ||
+        config.compileTimeoutMs > static_cast<std::uint64_t>(maxTimeoutMs))
+        return fail("Invalid configured compilation timeout.");
     if (job.input.size() > config.maxInputBytes)
         return fail("Test input exceeds the configured size limit.");
     if (job.expectedOutput->size() > config.maxExpectedOutputBytes)

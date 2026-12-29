@@ -84,6 +84,12 @@ All three are measured in bytes and must be positive. An explicit empty input
 or expected output is permitted. Resource settings are checked using the
 existing `validateLimits()` implementation.
 
+`compileTimeoutMs` defaults to 15000 ms. An optional per-job compilation
+timeout must be positive and no greater than this configured ceiling.
+`maxIpcMessageBytes` defaults to 8 MiB. Per-job stdout and stderr limits
+must not exceed that value. Configuration validation also checks the
+configured input, expected-output and compiler-output limits against it.
+
 ## Error handling and scope
 
 The module rejects unsupported languages, missing output, invalid paths,
@@ -112,10 +118,10 @@ missing or invalid source paths, unsupported languages, missing expected
 output, invalid CPU and memory limits, caller-supplied IDs and oversized
 source, input and expected output.
 
-Verification before the implementation commit: `make`, `make check`, and
-`make test` passed in the Linux test workspace, including 15 reported job
-checks, 20 compiler tests and 21 regression checks. This is not evidence of
-a Docker or GitHub Actions run.
+`make test-job` runs the dedicated job tests. These include compilation
+timeout and IPC output-limit checks, timestamp bounds, size boundaries,
+and file permissions where the current user can exercise them. The
+permission check is skipped when running as root.
 
 ## Integration status
 

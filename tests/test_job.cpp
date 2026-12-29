@@ -1,6 +1,7 @@
 #include "job.hpp"
 
 #include <cstdlib>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -51,10 +52,14 @@ int main() {
     submission.limits = config.defaultLimits;
     std::string error;
 
+    const auto before = currentTimestampMs();
     auto valid = createJob(submission, config, error);
+    const auto after = currentTimestampMs();
     require(valid.has_value() && error.empty(), "valid job");
     require(!valid->id.empty() && valid->submittedAtMs > 0 &&
             valid->status == JobStatus::QUEUED, "identity and initial state");
+    require(valid->submittedAtMs >= before && valid->submittedAtMs <= after,
+            "submission timestamp is within creation interval");
     require(valid->sourcePath == file.string() &&
             valid->input == submission.input &&
             valid->expectedOutput == submission.expectedOutput &&
@@ -107,6 +112,19 @@ int main() {
     bad = submission;
     bad.limits.memoryBytes = 0;
     reject(bad, config, "invalid memory limit");
+    bad = submission;
+    bad.compileTimeoutMs = 0;
+    reject(bad, config, "zero per-job compilation timeout");
+    bad.compileTimeoutMs = config.compileTimeoutMs + 1;
+    reject(bad, config, "per-job compilation timeout exceeds configuration");
+    JudgeConfig invalidTimeout = config;
+    invalidTimeout.compileTimeoutMs = 0;
+    reject(submission, invalidTimeout, "zero configured compilation timeout");
+    invalidTimeout.compileTimeoutMs = std::numeric_limits<std::uint64_t>::max();
+    reject(submission, invalidTimeout, "configured compilation timeout exceeds clock range");
+    JudgeConfig invalidIpc = config;
+    invalidIpc.maxIpcMessageBytes = submission.limits.maxStdoutBytes - 1;
+    reject(submission, invalidIpc, "output limit exceeds IPC limit");
     bad = submission;
     bad.id = valid->id;
     reject(bad, config, "caller-provided duplicate identifier");
