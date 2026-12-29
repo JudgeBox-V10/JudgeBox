@@ -14,13 +14,14 @@ for (const verdict of ["AC", "CE", "WA", "TLE", "RE"]) {
     const submissions = {
       async create() {
         submission = { id: randomUUID(), problem_id: problemId, status: "QUEUED", verdict: null,
-          source_code: "int main() {}", language: "cpp" };
+          source_code: "int main() {}", language: "cpp", evaluation_time_limit_ms: 3000, evaluation_memory_limit_bytes: 64 * 1024 * 1024 };
         return { submission, duplicate: false };
       },
       async getOwned() { return submission; },
       async findPending() { return submission && submission.status === "QUEUED" ? [submission] : []; },
-      async getTrustedTestCases() { return [{ id: "case-1", input: "2", expected_output: "4" }]; },
+      async getTrustedTestCases(id) { assert.equal(id, submission.id); return [{ id: "case-1", input: "2", expected_output: "4" }]; },
       async markDaemonAccepted() {},
+      async updateStatus(_id, nextStatus) { submission.status = nextStatus; finish(); },
     };
     const results = {
       async persistFinal(id, problem, result) {
@@ -34,8 +35,8 @@ for (const verdict of ["AC", "CE", "WA", "TLE", "RE"]) {
       },
     };
     const evaluator = {
-      async submitEvaluation() {},
-      async getEvaluationResult() { return { status: "COMPLETED", verdict, testResults: [] }; },
+      async submitEvaluation(payload) { assert.deepEqual(payload.limits, { wall_time_ms: 3000, memory_mib: 64 }); },
+      async getEvaluationResult() { return { status: "COMPLETED", verdict, testResults: [{ testCaseId: "case-1", verdict }] }; },
     };
     const service = createSubmissionService({ submissionRepository: submissions, evaluationService: evaluator });
     const status = createSubmissionStatusService({ submissionRepository: submissions, resultRepository: results });
@@ -47,6 +48,7 @@ for (const verdict of ["AC", "CE", "WA", "TLE", "RE"]) {
     try {
       await finished;
       const result = await status.getResult(created.submission.id, userId);
+      assert.ok(storedResult, "evaluation result must be persisted");
       assert.equal(storedResult.id, created.submission.id);
       assert.equal(storedResult.problem, problemId);
       assert.equal(result.pending, false);

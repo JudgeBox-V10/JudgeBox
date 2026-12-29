@@ -28,9 +28,9 @@ node --test tests/daemon.integration.test.js
 For the PostgreSQL-backed real-judge workflow, configure both
 `TEST_DATABASE_URL` and `JUDGE_DAEMON_SOCKET_PATH` and run
 `node --test tests/submissionDaemonWorkflow.test.js`. The test uses a temporary
-schema in the dedicated test database and a controlled addition submission.
+schema in the dedicated test database, authenticates students through the real API, verifies ownership isolation, and evaluates all-pass and mixed-pass multi-test submissions. CI runs the PostgreSQL and daemon workflows together.
 
 Tests report skips when their required environment is absent. Configure the
 backend using `backend/.env.example` and start it with `npm start` from
 `backend`. See [API examples](api/examples.md) and the
-[OpenAPI specification](api/openapi.yaml) for the submission and health API.
+[OpenAPI specification](api/openapi.yaml) for the authentication, submission and health API.

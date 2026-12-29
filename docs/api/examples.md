@@ -17,9 +17,25 @@ GET /api/health
 HTTP 503 otherwise. The response includes `success`, `service`, `ready` and
 `timestamp`; an unavailable judge may also supply `error` and `code`.
 
+## Authenticate
+
+Use registration or login to receive the HTTP-only `judgebox_session` cookie.
+For example, after creating a test student account:
+
+```sh
+curl -c cookies.txt -H 'Content-Type: application/json' \
+  -d '{"email":"student@example.test","password":"YOUR_TEST_PASSWORD"}' \
+  http://localhost:3000/api/auth/login
+curl -b cookies.txt http://localhost:3000/api/auth/me
+```
+
+For each submission/history request below, include the session cookie (e.g.,
+`curl -b cookies.txt`). Missing sessions produce 401; instructors receive 403
+on student-only routes. Never share cookies or commit real credentials.
+
 ## Submit and retrieve
 
-Use an existing problem UUID in the request.
+Use an existing published problem UUID with supported limits and test cases in the request.
 
 ```http
 POST /api/submissions
@@ -36,7 +52,7 @@ HTTP 202 for a new submission, or 200 for a matching replay:
 ```
 
 Invalid input returns HTTP 400, an unknown problem returns 404, and a
-conflicting idempotency key returns 409. Source must be nonblank C++ and no
+conflicting idempotency key, unpublished problem, or unsupported evaluation configuration returns 409. Source must be nonblank C++ and no
 larger than 256 KiB in UTF-8. The configured request body limit also applies.
 
 ```http
@@ -60,7 +76,7 @@ While running:
 After completion:
 
 ```json
-{"result":{"pending":false,"submission":{"id":"f1e1b4d2-2f0b-4a5e-8b1a-5b2a0f5f8e01","status":"COMPLETED","verdict":"AC","completedAt":"2026-01-01T00:00:02.000Z"},"summary":{"totalTests":1,"passedTests":1,"maxExecutionTimeMs":12,"maxMemoryBytes":1024},"testResults":[{"test":1,"verdict":"AC","executionTimeMs":12,"memoryBytes":1024}]}}
+{"result":{"pending":false,"submission":{"id":"f1e1b4d2-2f0b-4a5e-8b1a-5b2a0f5f8e01","status":"COMPLETED","verdict":"AC","completedAt":"2026-01-01T00:00:02.000Z"},"summary":{"totalTests":1,"passedTests":1,"failedTests":0,"maxExecutionTimeMs":12,"maxMemoryBytes":1024},"testResults":[{"test":1,"verdict":"AC","executionTimeMs":12,"memoryBytes":1024}]}}
 ```
 
 Unknown submission IDs return HTTP 404. Measurements may be null.

@@ -23,17 +23,17 @@ test("submission and evaluation results persist in PostgreSQL", {
     const { rows: [student] } = await pool.query(
       "INSERT INTO users(name,email,password_hash,role) VALUES ('Workflow','workflow@example.test','fixture','student') RETURNING id");
     const { rows: [problem] } = await pool.query(
-      "INSERT INTO problems(slug,title,description) VALUES ('addition','Addition','Add two integers') RETURNING id");
+      "INSERT INTO problems(slug,title,description,status) VALUES ('addition','Addition','Add two integers','PUBLISHED') RETURNING id");
     const { rows: [testCase] } = await pool.query(
       "INSERT INTO test_cases(problem_id,input,expected_output,position) VALUES ($1,'2 3','5',1) RETURNING id", [problem.id]);
     const submissions = createSubmissionRepository(pool);
     const results = createResultRepository(pool);
     const service = createSubmissionService({ submissionRepository: submissions, evaluationService: {} });
     const status = createSubmissionStatusService({ submissionRepository: submissions, resultRepository: results });
-    const created = await service.submit({ userId: student.id, body: {
+    const outcome = await service.submit({ userId: student.id, body: {
       problemId: problem.id, language: "cpp", sourceCode: "int main() { return 0; }",
     } });
-    const id = created.submission.id;
+    const id = outcome.submission.id;
     assert.equal((await status.getResult(id, student.id)).pending, true);
     await results.persistFinal(id, problem.id, { verdict: "AC", testResults: [
       { testCaseId: testCase.id, verdict: "AC", executionTimeMs: 12, memoryBytes: 1024 },
