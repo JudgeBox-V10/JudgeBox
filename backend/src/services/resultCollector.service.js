@@ -2,8 +2,8 @@ const TERMINAL = new Set(["COMPLETED", "FAILED"]);
 const PERMANENT_ERRORS = new Set(["INVALID_LIMITS", "INVALID_REQUEST", "MESSAGE_TOO_LARGE", "INVALID_DAEMON_RESPONSE", "INVALID_TEST_CASE_MAPPING", "SUBMISSION_NOT_FOUND"]);
 const MIB = 1024 * 1024;
 function daemonLimits(job) {
-  const wallTimeMs = Number(job.time_limit_ms);
-  const memoryBytes = Number(job.memory_limit_bytes);
+  const wallTimeMs = Number(job.evaluation_time_limit_ms);
+  const memoryBytes = Number(job.evaluation_memory_limit_bytes);
   const memoryMiB = memoryBytes / MIB;
   if (!Number.isSafeInteger(wallTimeMs) || wallTimeMs < 10 || wallTimeMs > 5000 ||
       !Number.isSafeInteger(memoryBytes) || !Number.isInteger(memoryMiB) || memoryMiB < 1 || memoryMiB > 128) return null;
@@ -19,8 +19,8 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
     if (inFlight.has(job.id) || TERMINAL.has(job.status)) return;
     inFlight.add(job.id);
     try {
-      // Always reload trusted cases so result IDs can be reconstructed after a backend restart.
-      const cases = await submissionRepository.getTrustedTestCases(job.problem_id);
+      // Read the immutable submission snapshot, including after a backend restart.
+      const cases = await submissionRepository.getTrustedTestCases(job.id);
       if (!cases.length || cases.length > 100) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
       const trustedCases = cases.map(testCase => ({
         testCaseId: testCase.id, input: testCase.input, expectedOutput: testCase.expected_output,

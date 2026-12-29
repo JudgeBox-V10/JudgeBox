@@ -8,7 +8,7 @@ const { createPool } = require('../src/config/database');
 const { applyMigrations } = require('../scripts/migrate');
 const { seedDevelopment } = require('../scripts/seed');
 const { createProblemRepository } = require('../src/repositories/problem.repository');
-const { createSubmissionRepository } = require('../src/repositories/submission.repository');
+const { createTestCaseRepository } = require('../src/repositories/testcase.repository');
 const { createProblemService } = require('../src/services/problem.service');
 const createProblemsRouter = require('../src/routes/problems.routes');
 const { createTestCaseRouter } = require('../src/routes/testcase.routes');
@@ -61,7 +61,7 @@ test('TECH-37 PostgreSQL-backed test-case API authorization, validation, lifecyc
     await admin.query(`CREATE SCHEMA ${schema}`);
     schemaCreated = true;
     pool = createPool(process.env.TEST_DATABASE_URL, { options: `-c search_path=${schema}` });
-    assert.equal(await applyMigrations(pool), 7);
+    assert.equal(await applyMigrations(pool), 8);
 
     await seedDevelopment(pool, {
       NODE_ENV: 'development',
@@ -167,7 +167,7 @@ test('TECH-37 PostgreSQL-backed test-case API authorization, validation, lifecyc
     assert.deepEqual(publishedStudentCases.body.testCases.map(item => item.position), [1, 5]);
     assert.equal(JSON.stringify(publishedStudentCases.body).includes('hidden-secret'), false);
     assert.equal(JSON.stringify(publishedStudentCases.body).includes(exactBoundaryInput), false);
-    const trustedCases = await createSubmissionRepository(pool).getTrustedTestCases(problem.id);
+    const trustedCases = await createTestCaseRepository(pool).listTestCases(problem.id, true);
     assert.equal(trustedCases.some(item => item.id === hiddenId && item.input === 'hidden-secret-updated-input'), true);
     assert.equal(trustedCases.some(item => item.id === boundary.body.testCase.id), true);
     assert.equal(publishedStudentCases.body.testCases.some(item => item.id === hiddenId), false);

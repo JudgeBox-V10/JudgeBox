@@ -9,6 +9,10 @@ const { seedDevelopment } = require('../scripts/seed');
 const { createSubmissionRepository } = require('../src/repositories/submission.repository');
 const { createSubmissionService } = require('../src/services/submission.service');
 const { createResultCollector } = require('../src/services/resultCollector.service');
+const { createResultRepository } = require('../src/repositories/result.repository');
+const { createSubmissionStatusService } = require('../src/services/submissionStatus.service');
+const { createSubmissionHistoryRepository } = require('../src/repositories/submissionHistory.repository');
+const { createSubmissionHistoryService } = require('../src/services/submissionHistory.service');
 const { createSubmissionController } = require('../src/controllers/submission.controller');
 const { createTestCaseRouter } = require('../src/routes/testcase.routes');
 
@@ -27,7 +31,7 @@ test('TECH-50 published submissions, execution limits and hidden evaluation case
     await admin.query(`CREATE SCHEMA ${schema}`);
     schemaCreated = true;
     pool = createPool(process.env.TEST_DATABASE_URL, { options: `-c search_path=${schema}` });
-    assert.equal(await applyMigrations(pool), 7);
+    assert.equal(await applyMigrations(pool), 8);
     await seedDevelopment(pool, {
       NODE_ENV: 'development',
       SEED_STUDENT_PASSWORD: randomUUID(),
@@ -85,6 +89,8 @@ test('TECH-50 published submissions, execution limits and hidden evaluation case
     assert.equal(wakeCount, 1);
     const stored = await pool.query('SELECT id, status FROM submissions WHERE problem_id = $1', [publishedId]);
     assert.equal(stored.rows.length, 1);
+    // Editing the current problem after admission must not change the admitted job.
+    await pool.query("UPDATE problems SET time_limit_ms = 3000, memory_limit_bytes = $2 WHERE id = $1", [publishedId, 64 * MIB]);
 
     collector = createResultCollector({
       submissionRepository,
@@ -105,13 +111,38 @@ test('TECH-50 published submissions, execution limits and hidden evaluation case
     assert.ok(daemonPayload.testCases.some(item => item.input === 'sample-input'));
     await collector.stop();
 
-    const trusted = await submissionRepository.getTrustedTestCases(publishedId);
+    const trusted = await submissionRepository.getTrustedTestCases(stored.rows[0].id);
     assert.ok(trusted.some(item => item.input === 'hidden-input-secret'));
     const studentResponse = await request(app).get(`/api/problems/${publishedId}/testcases`)
       .set('x-test-user', student.id).expect(200);
     assert.deepEqual(studentResponse.body.testCases.map(item => item.input), ['sample-input']);
     assert.equal(JSON.stringify(studentResponse.body).includes('hidden-input-secret'), false);
     assert.equal(JSON.stringify(studentResponse.body).includes('hidden-output-secret'), false);
+
+    // Even after editing position and visibility, the historical public result
+    // keeps its original position and hidden-at-admission metrics stay private.
+    const [sample, hidden] = trusted;
+    await pool.query("UPDATE test_cases SET position = 4, input = 'edited-public' WHERE id = $1", [sample.id]);
+    await pool.query("UPDATE test_cases SET is_hidden = FALSE WHERE id = $1", [hidden.id]);
+    const frozen = await submissionRepository.getTrustedTestCases(stored.rows[0].id);
+    assert.deepEqual(frozen, trusted);
+    const resultRepository = createResultRepository(pool);
+    await resultRepository.persistFinal(stored.rows[0].id, publishedId, {
+      verdict: 'WA', testResults: [
+        { testCaseId: sample.id, verdict: 'AC', executionTimeMs: 12, memoryBytes: 1024 },
+        { testCaseId: hidden.id, verdict: 'WA', executionTimeMs: 99, memoryBytes: 4096 },
+      ],
+    });
+    const statusService = createSubmissionStatusService({ submissionRepository, resultRepository });
+    const historyService = createSubmissionHistoryService({ repository: createSubmissionHistoryRepository(pool) });
+    const result = await statusService.getResult(stored.rows[0].id, student.id);
+    const detail = await historyService.detail(stored.rows[0].id, student.id);
+    assert.deepEqual(result.summary, { totalTests: 2, passedTests: 1, failedTests: 1, maxExecutionTimeMs: 12, maxMemoryBytes: 1024 });
+    assert.deepEqual(detail.summary, result.summary);
+    assert.deepEqual(detail.testResults, result.testResults);
+    assert.deepEqual(result.testResults.map(item => item.test), [1]);
+    assert.equal(await historyService.detail(stored.rows[0].id, randomUUID()), null);
+    await assert.rejects(pool.query("DELETE FROM test_cases WHERE id = $1", [hidden.id]), { code: '23503' });
 
     // Existing rows remain readable if an instructor later archives their problem.
     await pool.query("UPDATE problems SET status = 'ARCHIVED' WHERE id = $1", [publishedId]);

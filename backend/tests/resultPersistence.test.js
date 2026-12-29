@@ -13,7 +13,7 @@ test("final result persistence uses a transaction and idempotent terminal guard"
 test("collector submits trusted DB test cases and has bounded batch settings", async () => {
   let request;
   const repository = {
-    async findPending() { return [{ id: "s1", problem_id: "p1", source_code: "int main(){}", language: "cpp", status: "QUEUED", time_limit_ms: 725, memory_limit_bytes: String(32 * 1024 * 1024) }]; },
+    async findPending() { return [{ id: "s1", problem_id: "p1", source_code: "int main(){}", language: "cpp", status: "QUEUED", evaluation_time_limit_ms: 725, evaluation_memory_limit_bytes: String(32 * 1024 * 1024) }]; },
     async getTrustedTestCases() { return [{ id: "tc1", input: "1", expected_output: "1" }]; },
     async updateStatus() {},
     async markDaemonAccepted() {},
@@ -70,7 +70,7 @@ test("collector fails a queued job safely when stored problem limits are unsuppo
   let status;
   const collector = createResultCollector({
     submissionRepository: {
-      async findPending() { return [{ id: "bad-limits", problem_id: "p1", source_code: "int main(){}", language: "cpp", status: "QUEUED", time_limit_ms: 5001, memory_limit_bytes: String(129 * 1024 * 1024) }]; },
+      async findPending() { return [{ id: "bad-limits", problem_id: "p1", source_code: "int main(){}", language: "cpp", status: "QUEUED", evaluation_time_limit_ms: 5001, evaluation_memory_limit_bytes: String(129 * 1024 * 1024) }]; },
       async getTrustedTestCases() { return [{ id: "tc1", input: "", expected_output: "" }]; },
       async updateStatus(_id, nextStatus) { status = nextStatus; },
     },
@@ -91,7 +91,7 @@ test("collector fails permanent daemon policy rejections, but retries transient 
     const collector = createResultCollector({
       submissionRepository: {
         async findPending() { return [{ id: "s", problem_id: "p", status: "QUEUED", source_code: "code", language: "cpp",
-          time_limit_ms: 3000, memory_limit_bytes: 64 * 1024 * 1024 }]; },
+          evaluation_time_limit_ms: 3000, evaluation_memory_limit_bytes: 64 * 1024 * 1024 }]; },
         async getTrustedTestCases() { return [{ id: "case", input: "", expected_output: "" }]; },
         async updateStatus(id, status) { updated.push(status); },
       },
