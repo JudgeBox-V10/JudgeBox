@@ -54,6 +54,8 @@ function createSubmissionRepository(pool) {
       return rows[0] || null;
     },
     async findPending(limit) {
+      // Queued submissions use the problem's current limits at daemon dispatch;
+      // limit snapshots are not part of the existing submission schema.
       const { rows } = await pool.query(`SELECT s.id, s.user_id, s.problem_id, s.source_code, s.language, s.status, s.daemon_accepted_at,
           p.time_limit_ms, p.memory_limit_bytes
         FROM submissions s JOIN problems p ON p.id = s.problem_id
