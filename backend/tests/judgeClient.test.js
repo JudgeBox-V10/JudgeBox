@@ -6,6 +6,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { JudgeClient } = require("../src/socket/judgeClient");
 const { FrameDecoder, encodeFrame } = require("../src/socket/messageProtocol");
+const { createEvaluationService } = require("../src/services/judgeEvaluation.service");
 
 async function mockServer(handler, existing = null) {
   const dir = existing?.dir || await fs.mkdtemp(path.join(os.tmpdir(), "judgebox-test-"));
@@ -35,6 +36,60 @@ async function mockServer(handler, existing = null) {
 }
 
 const unixSocketOnly = { skip: process.platform === "win32" ? "Unix domain sockets require Linux in this project" : false };
+
+test("evaluator forwards execution limits through the JudgeClient v1 socket frame", async () => {
+  const originalCreateConnection = net.createConnection;
+  const received = [];
+  net.createConnection = () => {
+    const { EventEmitter } = require("node:events");
+    const socket = new EventEmitter();
+    socket.destroyed = false;
+    socket.destroy = () => { socket.destroyed = true; };
+    socket.end = () => {};
+    socket.write = (frame, callback) => {
+      const request = new FrameDecoder().push(frame)[0];
+      received.push(request);
+      callback?.(null);
+      queueMicrotask(() => socket.emit("data", encodeFrame({
+        version: 1,
+        type: "SUBMIT_ACK",
+        request_id: request.request_id,
+        submission_id: request.submission_id,
+        status: "ACCEPTED",
+        payload: { job_state: "QUEUED" },
+      })));
+      return true;
+    };
+    queueMicrotask(() => socket.emit("connect"));
+    return socket;
+  };
+
+  const client = new JudgeClient({ socketPath: "mock-judge-socket", connectRetries: 0 });
+  const evaluator = createEvaluationService(client);
+  const request = {
+    submissionId: "wire-limits",
+    sourceCode: "int main(){}",
+    testCases: [{ input: "1", expectedOutput: "1" }],
+    limits: { wall_time_ms: 725, memory_mib: 32 },
+  };
+  try {
+    await evaluator.submit(request);
+    assert.equal(received.length, 1);
+    assert.deepEqual(Object.keys(received[0]).sort(), ["payload", "request_id", "submission_id", "type", "version"]);
+    assert.equal(received[0].version, 1);
+    assert.equal(received[0].type, "SUBMIT_REQUEST");
+    assert.equal(received[0].submission_id, "wire-limits");
+    assert.deepEqual(received[0].payload.limits, { wall_time_ms: 725, memory_mib: 32 });
+    assert.deepEqual(received[0].payload.test_cases, [{ input: "1", expected_output: "1" }]);
+    assert.equal(Object.hasOwn(received[0].payload, "cpu_time_seconds"), false);
+
+    await assert.rejects(evaluator.submit({ ...request, limits: { wall_time_ms: 5001, memory_mib: 32 } }), /daemon-supported bounds/);
+    assert.equal(received.length, 1, "unsupported limits are rejected before another socket frame is sent");
+  } finally {
+    client.close();
+    net.createConnection = originalCreateConnection;
+  }
+});
 
 test("frames fragmented responses and correlates concurrent requests", unixSocketOnly, async () => {
   const server = await mockServer((request, socket) => {
