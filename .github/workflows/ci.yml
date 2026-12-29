@@ -49,19 +49,11 @@ jobs:
       - name: Run OS-core automated tests
         run: make test
 
-      - name: Build OS-core Docker image
+      - name: Validate and build Docker Compose deployment
         run: |
-          if [ -f Dockerfile ]; then
-            # Both registries publish the Docker Official Ubuntu image. A
-            # registry quota must not prevent us from testing the Docker build.
-            if ! docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/ubuntu:24.04 -t judgebox-core:ci .; then
-              echo "ECR build failed; retrying with the official Docker Hub image."
-              sleep 10
-              docker build --build-arg BASE_IMAGE=docker.io/library/ubuntu:24.04 -t judgebox-core:ci .
-            fi
-          else
-            echo "Dockerfile not available. Skipping Docker build."
-          fi
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose build
 
       # Express backend checks
       - name: Set up Node.js
@@ -105,9 +97,6 @@ jobs:
           test -S "$SOCKET_PATH"
           cd backend
           JUDGE_SOCKET_PATH="$SOCKET_PATH" JUDGE_DAEMON_SOCKET_PATH="$SOCKET_PATH" JUDGE_DAEMON_MULTITEST=1 npm test
-
-      - name: Build backend Docker image
-        run: docker build -t judgebox-backend:ci ./backend
 
   database:
     name: PostgreSQL integration tests
