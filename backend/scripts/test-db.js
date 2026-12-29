@@ -10,5 +10,6 @@ const result = spawnSync(process.execPath, [
   'tests/database.test.js',
   'tests/auth.test.js',
   'tests/problem-management.db.test.js',
+  'tests/testcase-management.db.test.js',
 ], { stdio: 'inherit' });
 process.exitCode = result.status ?? 1;
