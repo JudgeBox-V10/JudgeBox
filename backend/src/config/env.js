@@ -81,11 +81,14 @@ const env = {
   corsOrigin: validateCorsOrigin(required("CORS_ORIGIN")),
   bodyLimit: validateBodyLimit(required("BODY_LIMIT")),
 
-  // Optional future integration settings
+  // Database and judge integration settings
   databaseUrl: process.env.DATABASE_URL || null,
   judgeSocketPath: process.env.JUDGE_SOCKET_PATH || null,
   judgeTimeoutMs: positiveInteger(process.env.JUDGE_TIMEOUT_MS, "JUDGE_TIMEOUT_MS", 5000),
   judgeConnectTimeoutMs: positiveInteger(process.env.JUDGE_CONNECT_TIMEOUT_MS, "JUDGE_CONNECT_TIMEOUT_MS", 1000),
+  resultCollectorIntervalMs: positiveInteger(process.env.RESULT_COLLECTOR_INTERVAL_MS, "RESULT_COLLECTOR_INTERVAL_MS", 2000),
+  resultCollectorBatchSize: positiveInteger(process.env.RESULT_COLLECTOR_BATCH_SIZE, "RESULT_COLLECTOR_BATCH_SIZE", 10),
+  resultCollectorConcurrency: positiveInteger(process.env.RESULT_COLLECTOR_CONCURRENCY, "RESULT_COLLECTOR_CONCURRENCY", 2),
   judgeConnectRetries: positiveInteger(process.env.JUDGE_CONNECT_RETRIES, "JUDGE_CONNECT_RETRIES", 2, 0),
 };
 
