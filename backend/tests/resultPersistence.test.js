@@ -13,15 +13,17 @@ test("final result persistence uses a transaction and idempotent terminal guard"
 test("collector submits trusted DB test cases and has bounded batch settings", async () => {
   let request;
   const repository = {
-    async findPending() { return [{ id: "s1", problem_id: "p1", source_code: "int main(){}", language: "cpp", status: "QUEUED" }]; },
+    async findPending() { return [{ id: "s1", problem_id: "p1", source_code: "int main(){}", language: "cpp", status: "QUEUED", time_limit_ms: 725, memory_limit_bytes: String(32 * 1024 * 1024) }]; },
     async getTrustedTestCases() { return [{ id: "tc1", input: "1", expected_output: "1" }]; },
     async updateStatus() {},
+    async markDaemonAccepted() {},
   };
   const collector = createResultCollector({ submissionRepository: repository, resultRepository: { async persistFinal() {} },
     evaluationService: { async submitEvaluation(payload) { request = payload; }, async getEvaluationResult(id, trustedCases) { assert.equal(id, "s1"); assert.equal(trustedCases[0].testCaseId, "tc1"); return null; } },
     intervalMs: 60000, batchSize: 5, concurrency: 1, logger: { error() {} } });
   collector.start(); await new Promise(resolve => setTimeout(resolve, 20)); await collector.stop();
   assert.equal(request.testCases[0].expectedOutput, "1");
+  assert.deepEqual(request.limits, { wall_time_ms: 725, memory_mib: 32 });
   assert.throws(() => createResultCollector({ submissionRepository: repository, resultRepository: {}, evaluationService: {}, batchSize: 101 }), /batchSize/);
 });
 
@@ -61,4 +63,46 @@ test("collector restores trusted case IDs before persisting a result after resta
   await collector.stop();
   assert.deepEqual(receivedCases.map(item => item.testCaseId), ["tc-a", "tc-b"]);
   assert.deepEqual(persisted.result.testResults.map(item => item.testCaseId), ["tc-a", "tc-b"]);
+});
+
+test("collector fails a queued job safely when stored problem limits are unsupported", async () => {
+  let submitted = false;
+  let status;
+  const collector = createResultCollector({
+    submissionRepository: {
+      async findPending() { return [{ id: "bad-limits", problem_id: "p1", source_code: "int main(){}", language: "cpp", status: "QUEUED", time_limit_ms: 5001, memory_limit_bytes: String(129 * 1024 * 1024) }]; },
+      async getTrustedTestCases() { return [{ id: "tc1", input: "", expected_output: "" }]; },
+      async updateStatus(_id, nextStatus) { status = nextStatus; },
+    },
+    resultRepository: { async persistFinal() {} },
+    evaluationService: { async submitEvaluation() { submitted = true; } },
+    intervalMs: 60000, batchSize: 1, concurrency: 1, logger: { error() {} },
+  });
+  collector.start();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  await collector.stop();
+  assert.equal(status, "FAILED");
+  assert.equal(submitted, false);
+});
+
+test("collector fails permanent daemon policy rejections, but retries transient failures", async () => {
+  for (const [code, expected] of [["INVALID_LIMITS", ["FAILED"]], ["QUEUE_FULL", []], ["DAEMON_UNAVAILABLE", []]]) {
+    const updated = [];
+    const collector = createResultCollector({
+      submissionRepository: {
+        async findPending() { return [{ id: "s", problem_id: "p", status: "QUEUED", source_code: "code", language: "cpp",
+          time_limit_ms: 3000, memory_limit_bytes: 64 * 1024 * 1024 }]; },
+        async getTrustedTestCases() { return [{ id: "case", input: "", expected_output: "" }]; },
+        async updateStatus(id, status) { updated.push(status); },
+      },
+      resultRepository: { async persistFinal() { assert.fail("no terminal result"); } },
+      evaluationService: { async submitEvaluation(payload) {
+        assert.deepEqual(payload.limits, { wall_time_ms: 3000, memory_mib: 64 });
+        throw Object.assign(new Error(code), { code });
+      }},
+      logger: { error() {} }, intervalMs: 60000,
+    });
+    collector.start(); await collector.stop();
+    assert.deepEqual(updated, expected);
+  }
 });

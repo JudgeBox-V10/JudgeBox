@@ -131,26 +131,53 @@ int main(){
     const auto multiSource=fixture.file("multi.cpp",
         "#include <iostream>\n#include <csignal>\nint main(){int n;if(!(std::cin>>n))return 1;if(n==3){for(;;){}}if(n==4){raise(SIGSEGV);}std::cout<<n*2;}\n");
     JudgeConfig multiConfig=config;multiConfig.workerCount=1;
-    multiConfig.compilerPath=compilerWrapper.string();multiConfig.defaultLimits.wallTimeMs=150;
+    multiConfig.compilerPath=compilerWrapper.string();
+    // Allow normal process startup under loaded CI runners, while the infinite
+    // loop still exceeds the wall-clock limit well before the default CPU limit.
+    multiConfig.defaultLimits.wallTimeMs=1000;
     Harness multi(multiConfig);multi.start();
     Job multiJob;multiJob.sourcePath=multiSource.string();multiJob.limits=multiConfig.defaultLimits;
     multiJob.testCases={{"1","2"},{"2","5"},{"3","6"},{"4","8"}};
     auto createdMulti=createJob(multiJob,multiConfig,error);
     require(createdMulti.has_value(),"create multi-test job: "+error);
+    require(multi.pool.getWorkers().size()==1,"single multi-test worker");
+    const int multiWorkerId=multi.pool.getWorkers()[0].id;
+    const pid_t multiWorkerPid=multi.pool.getWorkers()[0].pid;
     multi.add(*createdMulti);multi.until(1,30000);
     const auto& multiResult=multi.results.at(createdMulti->id);
+    require(multiResult.jobId==createdMulti->id&&multiResult.workerId==multiWorkerId,"multi-test result association");
     require(multiResult.testCaseResults.size()==4,"one result per test case");
     require(multiResult.testCaseResults[0].verdict==Verdict::AC,"first case accepted");
     require(multiResult.testCaseResults[1].verdict==Verdict::WA,"second case wrong answer");
-    require(multiResult.testCaseResults[2].verdict==Verdict::TLE,"third case timeout");
+    require(multiResult.testCaseResults[2].verdict==Verdict::TLE&&multiResult.testCaseResults[2].execution.wallTimeExceeded,"third case wall-clock timeout");
     require(multiResult.testCaseResults[3].verdict==Verdict::RE,"fourth case runtime error");
+    require(multiResult.testCaseResults[3].execution.terminationSignal==SIGSEGV,"fourth case records SIGSEGV");
     require(multiResult.verdict==Verdict::TLE,"aggregate verdict uses most severe test outcome");
+    require(multi.pool.getWorkers()[0].pid==multiWorkerPid&&multi.pool.getWorkers()[0].status==WorkerStatus::IDLE,
+            "worker remains alive and idle after multi-test SIGSEGV");
+    require(fs::is_empty(multiConfig.workspaceRoot),"multi-test workspace cleanup before worker reuse");
     std::ifstream countInput(compileCount);std::string countLine;int compileCountValue=0;
     while(std::getline(countInput,countLine))++compileCountValue;
     require(compileCountValue==1,"multi-test submission compiled exactly once");
+
+    auto followup=multi.job(quick,"");
+    multi.add(followup);multi.until(2);
+    const auto& followupResult=multi.results.at(followup.id);
+    require(followupResult.jobId==followup.id&&followupResult.workerId==multiWorkerId&&followupResult.verdict==Verdict::AC,
+            "same worker returns the correctly associated follow-up AC result");
+    require(multi.pool.getWorkers().size()==1&&multi.pool.getWorkers()[0].pid==multiWorkerPid&&
+            multi.pool.getWorkers()[0].status==WorkerStatus::IDLE,"same worker reused after follow-up job");
+    std::ifstream followupCountInput(compileCount);compileCountValue=0;
+    while(std::getline(followupCountInput,countLine))++compileCountValue;
+    require(compileCountValue==2,"follow-up submission compiled independently");
+    require(fs::is_empty(multiConfig.workspaceRoot),"workspace cleanup after worker reuse");
+
     require(multi.pool.shutdown(error),"multi-test worker shutdown: "+error);
-    require(fs::is_empty(multiConfig.workspaceRoot),"multi-test workspace cleanup");
-    std::cout<<"PASS: compile once, isolated AC/WA/TLE/RE test cases, aggregate verdict and cleanup\n";
+    require(multi.pool.getWorkers().empty(),"multi-test worker pool clean shutdown");
+    int multiWorkerStatus=0;
+    require(::waitpid(multiWorkerPid,&multiWorkerStatus,WNOHANG)==-1&&errno==ECHILD,"reused worker is reaped without a zombie");
+    require(fs::is_empty(multiConfig.workspaceRoot),"multi-test workspace cleanup after shutdown");
+    std::cout<<"PASS: compile once, isolated AC/WA/TLE/SIGSEGV cases, same-worker reuse and cleanup\n";
 
     auto huge=h.job(big,std::string(200000,'x'),std::string(150000,'i'));
     h.add(huge);h.until(11);

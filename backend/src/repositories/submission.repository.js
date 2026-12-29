@@ -1,11 +1,26 @@
+const MIB = 1024 * 1024;
+const MIN_WALL_TIME_MS = 10;
+const MAX_WALL_TIME_MS = 5000;
+const MIN_MEMORY_MIB = 1;
+const MAX_MEMORY_MIB = 128;
+
+function getExecutionLimits(problem) {
+  const timeLimitMs = Number(problem.time_limit_ms);
+  const memoryLimitBytes = Number(problem.memory_limit_bytes);
+  const memoryMiB = memoryLimitBytes / MIB;
+  if (!Number.isSafeInteger(timeLimitMs) || timeLimitMs < MIN_WALL_TIME_MS || timeLimitMs > MAX_WALL_TIME_MS ||
+      !Number.isSafeInteger(memoryLimitBytes) || !Number.isInteger(memoryMiB) || memoryMiB < MIN_MEMORY_MIB || memoryMiB > MAX_MEMORY_MIB) {
+    return null;
+  }
+  return { wall_time_ms: timeLimitMs, memory_mib: memoryMiB };
+}
+
 function createSubmissionRepository(pool) {
   return {
     async create({ userId, problemId, sourceCode, idempotencyKey }) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        const problem = await client.query("SELECT id FROM problems WHERE id = $1", [problemId]);
-        if (!problem.rows.length) { await client.query("ROLLBACK"); return { notFound: true }; }
         if (idempotencyKey) {
           const existing = await client.query("SELECT id, user_id, problem_id, source_code, status, verdict, created_at FROM submissions WHERE user_id = $1 AND idempotency_key = $2", [userId, idempotencyKey]);
           if (existing.rows.length) {
@@ -14,10 +29,16 @@ function createSubmissionRepository(pool) {
             await client.query("COMMIT"); return { submission: row, duplicate: true };
           }
         }
+        const problem = await client.query(
+          "SELECT id, status, time_limit_ms, memory_limit_bytes FROM problems WHERE id = $1 FOR SHARE", [problemId]);
+        if (!problem.rows.length) { await client.query("ROLLBACK"); return { notFound: true }; }
+        if (problem.rows[0].status !== "PUBLISHED") { await client.query("ROLLBACK"); return { notPublished: true }; }
+        const limits = getExecutionLimits(problem.rows[0]);
+        if (!limits) { await client.query("ROLLBACK"); return { unsupportedLimits: true }; }
         const inserted = await client.query(`INSERT INTO submissions (user_id, problem_id, source_code, language, status, idempotency_key)
           VALUES ($1, $2, $3, 'cpp', 'QUEUED', $4)
           RETURNING id, user_id, problem_id, status, verdict, created_at`, [userId, problemId, sourceCode, idempotencyKey || null]);
-        await client.query("COMMIT"); return { submission: inserted.rows[0], duplicate: false };
+        await client.query("COMMIT"); return { submission: inserted.rows[0], duplicate: false, limits };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         if (error.code === "23505" && idempotencyKey) {
@@ -33,9 +54,13 @@ function createSubmissionRepository(pool) {
       return rows[0] || null;
     },
     async findPending(limit) {
-      const { rows } = await pool.query(`SELECT id, user_id, problem_id, source_code, language, status, daemon_accepted_at
-        FROM submissions WHERE status IN ('QUEUED', 'COMPILING', 'RUNNING')
-        ORDER BY created_at ASC LIMIT $1`, [limit]);
+      // Queued submissions use the problem's current limits at daemon dispatch;
+      // limit snapshots are not part of the existing submission schema.
+      const { rows } = await pool.query(`SELECT s.id, s.user_id, s.problem_id, s.source_code, s.language, s.status, s.daemon_accepted_at,
+          p.time_limit_ms, p.memory_limit_bytes
+        FROM submissions s JOIN problems p ON p.id = s.problem_id
+        WHERE s.status IN ('QUEUED', 'COMPILING', 'RUNNING')
+        ORDER BY s.created_at ASC LIMIT $1`, [limit]);
       return rows;
     },
     async getTrustedTestCases(problemId) {
