@@ -7,7 +7,7 @@ import EmptyState from "../components/EmptyState.jsx";
 function date(value) { const parsed = new Date(value); return value && !Number.isNaN(parsed.getTime()) ? parsed.toLocaleString() : "—"; }
 export default function SubmissionHistoryPage() {
  const [data,setData]=useState(null),[page,setPage]=useState(1),[verdict,setVerdict]=useState(""),[sort,setSort]=useState("newest"),[loading,setLoading]=useState(true),[error,setError]=useState(""),[retry,setRetry]=useState(0);
- useEffect(()=>{const c=new AbortController();setLoading(true);submissionHistoryApi.list({page,pageSize:10,sort,verdict:verdict||undefined,signal:c.signal}).then(x=>{setData(x);setError("");}).catch(e=>{if(!c.signal.aborted)setError(e.message||"History could not be loaded.");}).finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();},[page,sort,verdict,retry]);
+ useEffect(()=>{const c=new AbortController();setLoading(true);setError("");setData(null);submissionHistoryApi.list({page,pageSize:10,sort,verdict:verdict||undefined,signal:c.signal}).then(x=>{if(!c.signal.aborted){setData(x);setError("");}}).catch(e=>{if(!c.signal.aborted)setError(e.message||"History could not be loaded.");}).finally(()=>{if(!c.signal.aborted)setLoading(false);});return()=>c.abort();},[page,sort,verdict,retry]);
  if(loading&&!data)return <LoadingState label="Loading your submissions…"/>;
  return <main className="page-main"><section className="hero-row"><div><p className="eyebrow">YOUR ACTIVITY</p><h1>Submission history</h1><p className="lead">Review previous attempts and inspect evaluation results.</p></div></section>
  {error&&<ErrorState title="History is unavailable" message={error} onRetry={()=>setRetry(v=>v+1)}/>}
