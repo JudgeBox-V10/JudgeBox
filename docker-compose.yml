@@ -57,7 +57,7 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
-    networks: [judgebox]
+    network_mode: none
 
   backend:
     build:
@@ -71,6 +71,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
       JUDGE_SOCKET_PATH: ${JUDGE_SOCKET_PATH:-/run/judgebox/judge.sock}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      TRUST_FRONTEND_PROXY: "1"
     group_add:
       - "${JUDGE_SOCKET_GID:-10001}"
     volumes:
@@ -86,7 +87,7 @@ services:
       test:
         - CMD-SHELL
         - >-
-          node -e "fetch('http://127.0.0.1:${BACKEND_PORT:-3000}/api/health/judge')
+          node -e "fetch('http://127.0.0.1:${BACKEND_PORT:-3000}/api/health/ready')
           .then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
       interval: 10s
       timeout: 5s
@@ -106,7 +107,7 @@ services:
     environment:
       BACKEND_PORT: ${BACKEND_PORT:-3000}
     ports:
-      - "${FRONTEND_PORT:-8080}:8080"
+      - "${FRONTEND_BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-8080}:8080"
     depends_on:
       backend:
         condition: service_healthy
