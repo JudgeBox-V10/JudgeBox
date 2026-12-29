@@ -135,10 +135,35 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
         working-directory: backend
-      - run: npm run test:db
-        working-directory: backend
+      - name: Build daemon for PostgreSQL workflow
+        run: make -j2
+      - name: Run PostgreSQL and real-daemon workflows
         env:
           TEST_DATABASE_URL: postgresql://judgebox_test:ci-only-password@localhost:5432/judgebox_test
+        run: |
+          set -euo pipefail
+          SOCKET_DIR="$(mktemp -d /tmp/judgebox-db-ci.XXXXXX)"
+          SOCKET_PATH="$SOCKET_DIR/judge.sock"
+          ./judgebox --socket "$SOCKET_PATH" >"$SOCKET_DIR/daemon.log" 2>&1 &
+          DAEMON_PID=$!
+          cleanup() {
+            kill -TERM "$DAEMON_PID" 2>/dev/null || true
+            wait "$DAEMON_PID" || true
+            rm -rf "$SOCKET_DIR"
+          }
+          trap cleanup EXIT
+          for attempt in {1..100}; do
+            if test -S "$SOCKET_PATH"; then break; fi
+            if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
+              cat "$SOCKET_DIR/daemon.log"
+              exit 1
+            fi
+            sleep 0.1
+          done
+          test -S "$SOCKET_PATH"
+          cd backend
+          cp .env.example .env
+          JUDGE_DAEMON_SOCKET_PATH="$SOCKET_PATH" JUDGE_DAEMON_MULTITEST=1 npm run test:db
 
   frontend:
     name: Frontend build
@@ -153,6 +178,8 @@ jobs:
       - run: npm ci
         working-directory: frontend
       - run: npm test
+        working-directory: frontend
+      - run: npm run lint
         working-directory: frontend
       - run: npm run build
         working-directory: frontend

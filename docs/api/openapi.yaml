@@ -1,0 +1,351 @@
+openapi: 3.0.3
+info:
+  title: JudgeBox Backend API
+  version: 1.0.0
+  description: Authentication, submission and health API. Student submission routes require a valid signed JWT session cookie. The version identifies this documentation, and /api is unversioned.
+servers:
+  - url: http://localhost:3000
+    description: Example local backend
+security:
+  - cookieAuth: []
+paths:
+  /api/auth/register:
+    post:
+      security: []
+      summary: Register a student and establish a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, email, password]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 80}
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, minLength: 12, description: Maximum 72 UTF-8 bytes.}
+      responses:
+        '201': {$ref: '#/components/responses/AuthenticatedUser'}
+        '400': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/auth/login:
+    post:
+      security: []
+      summary: Authenticate and establish a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, minLength: 1, description: Maximum 72 UTF-8 bytes.}
+      responses:
+        '200': {$ref: '#/components/responses/AuthenticatedUser'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/auth/me:
+    get:
+      summary: Retrieve the authenticated profile
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user: {$ref: '#/components/schemas/User'}
+        '401': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/auth/logout:
+    post:
+      security: []
+      summary: Revoke the current session and clear its cookie
+      responses:
+        '200':
+          description: Logged out (also succeeds without a session)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: {type: string}
+        '503': {$ref: '#/components/responses/Error'}
+  /api/health:
+    get:
+      security: []
+      summary: Check backend health
+      responses:
+        '200':
+          description: Backend is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean}
+                  message: {type: string}
+                  timestamp: {type: string, format: date-time}
+  /api/health/judge:
+    get:
+      security: []
+      summary: Check judge readiness
+      responses:
+        '200': {$ref: '#/components/responses/JudgeHealth'}
+        '503': {$ref: '#/components/responses/JudgeHealth'}
+  /api/submissions:
+    post:
+      summary: Create a submission
+      description: Requires a student session and a published problem with supported limits and 1–100 test cases. Limits and cases are captured at admission.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          schema: {type: string, maxLength: 128, pattern: '^[A-Za-z0-9._:-]+$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [problemId, language, sourceCode]
+              properties:
+                problemId: {type: string, format: uuid}
+                language: {type: string, enum: [cpp]}
+                sourceCode: {type: string, minLength: 1, description: Nonblank C++ source up to 256 KiB in UTF-8.}
+      responses:
+        '202': {$ref: '#/components/responses/Created'}
+        '200': {$ref: '#/components/responses/Created'}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+    get:
+      summary: List submissions
+      description: Student-only; results belong to the authenticated student. Hidden per-case data is never returned.
+      parameters:
+        - {in: query, name: problemId, schema: {type: string, format: uuid}}
+        - {in: query, name: verdict, schema: {$ref: '#/components/schemas/Verdict'}}
+        - {in: query, name: sort, schema: {type: string, enum: [newest, oldest], default: newest}}
+        - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+        - {in: query, name: pageSize, schema: {type: integer, minimum: 1, maximum: 50, default: 10}}
+      responses:
+        '200':
+          description: Paginated submission history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submissions:
+                    type: array
+                    items: {$ref: '#/components/schemas/HistoryItem'}
+                  pagination:
+                    type: object
+                    properties:
+                      page: {type: integer}
+                      pageSize: {type: integer}
+                      total: {type: integer}
+                      totalPages: {type: integer}
+        default: {$ref: '#/components/responses/Error'}
+  /api/submissions/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      summary: Retrieve submission details
+      description: Student-only; results belong to the authenticated student. Hidden per-case data is never returned.
+      responses:
+        '200':
+          description: Submission details and available results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission: {$ref: '#/components/schemas/Detail'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/submissions/{id}/status:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      summary: Retrieve lifecycle status
+      description: Student-only; results belong to the authenticated student. Hidden per-case data is never returned.
+      responses:
+        '200':
+          description: Current submission state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submission: {$ref: '#/components/schemas/StatusItem'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/submissions/{id}/result:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      summary: Retrieve evaluation result
+      description: Student-only; results belong to the authenticated student. Hidden per-case data is never returned.
+      responses:
+        '200':
+          description: Pending or terminal result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  result:
+                    type: object
+                    properties:
+                      pending: {type: boolean}
+                      submission: {$ref: '#/components/schemas/ResultSubmission'}
+                      summary: {$ref: '#/components/schemas/Summary'}
+                      testResults: {type: array, items: {$ref: '#/components/schemas/TestResult'}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/submissions/{id}/tests:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      summary: Retrieve available test results
+      description: Student-only; results belong to the authenticated student. Hidden per-case data is never returned.
+      responses:
+        '200':
+          description: Per-test results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  submissionId: {type: string, format: uuid}
+                  testResults: {type: array, items: {$ref: '#/components/schemas/TestResult'}}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: judgebox_session
+      description: HTTP-only JWT session cookie issued by login or registration; the JWT expires after 15 minutes. Browser requests use credentials.
+  parameters:
+    Id: {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+  responses:
+    AuthenticatedUser:
+      description: Authenticated user and session cookie
+      headers:
+        Set-Cookie:
+          schema: {type: string}
+          description: HTTP-only judgebox_session cookie.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user]
+            properties:
+              user: {$ref: '#/components/schemas/User'}
+    Created:
+      description: New submission (202) or matching replay (200)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              submission: {$ref: '#/components/schemas/StatusItem'}
+              duplicate: {type: boolean}
+    Error:
+      description: Request or server error
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+                  fields: {type: array, items: {type: object}}
+              success: {type: boolean}
+              message: {type: string}
+    JudgeHealth:
+      description: Judge readiness, with HTTP 503 when unavailable
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: {type: boolean}
+              service: {type: string}
+              ready: {type: boolean}
+              error: {type: string}
+              code: {type: string}
+              timestamp: {type: string, format: date-time}
+  schemas:
+    User:
+      type: object
+      required: [id, name, email, role]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        email: {type: string, format: email}
+        role: {type: string, enum: [student, instructor]}
+    Status: {type: string, enum: [QUEUED, COMPILING, RUNNING, COMPLETED, FAILED]}
+    Verdict: {type: string, nullable: true, enum: [AC, WA, CE, TLE, RE, IE, null]}
+    StatusItem:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        problemId: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/Status'}
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        createdAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time, nullable: true}
+    HistoryItem:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        problemId: {type: string, format: uuid}
+        problemTitle: {type: string}
+        status: {$ref: '#/components/schemas/Status'}
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        submittedAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time, nullable: true}
+    Detail:
+      allOf:
+        - {$ref: '#/components/schemas/HistoryItem'}
+        - type: object
+          properties:
+            sourceCode: {type: string}
+            language: {type: string, enum: [cpp]}
+            summary: {$ref: '#/components/schemas/Summary'}
+            testResults: {type: array, items: {$ref: '#/components/schemas/TestResult'}}
+    ResultSubmission:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/Status'}
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        completedAt: {type: string, format: date-time, nullable: true}
+    Summary:
+      description: Stored aggregate counts include all evaluated cases for new submissions; legacy counts and maximum measurements use available public results.
+      type: object
+      properties:
+        totalTests: {type: integer}
+        passedTests: {type: integer}
+        failedTests: {type: integer}
+        maxExecutionTimeMs: {type: integer, nullable: true}
+        maxMemoryBytes: {type: integer, nullable: true}
+    TestResult:
+      type: object
+      properties:
+        test: {type: integer}
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        executionTimeMs: {type: integer, nullable: true}
+        memoryBytes: {type: integer, nullable: true}
