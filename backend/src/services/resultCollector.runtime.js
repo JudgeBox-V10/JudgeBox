@@ -5,7 +5,7 @@ const { evaluationService, configureEvaluationService } = require("./evaluation.
 const { evaluationService: daemonEvaluationService } = require("./judge.service");
 const { createResultCollector } = require("./resultCollector.service");
 
-// The concrete TECH-29 socket adapter is supplied by the stacked dependency branch.
+// Configure the concrete socket adapter when a judge socket is configured.
 if (daemonEvaluationService) configureEvaluationService(daemonEvaluationService);
 
 let collector;
