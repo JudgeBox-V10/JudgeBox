@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { createBackendEvaluationAdapter } = require("../src/services/judge.service");
+const { createEvaluationService } = require("../src/services/judgeEvaluation.service");
 
 test("adapter forwards trusted multi-test submissions to the judge service", async () => {
   let sent;
@@ -11,6 +12,23 @@ test("adapter forwards trusted multi-test submissions to the judge service", asy
   const accepted = await adapter.submitEvaluation({ submissionId: "sub-1", sourceCode: "int main(){}", language: "cpp", testCases: cases });
   assert.equal(accepted.status, "QUEUED");
   assert.equal(sent.testCases[0].testCaseId, "tc-1");
+});
+
+test("execution limits use daemon protocol names and reject unsupported bounds before sending", async () => {
+  let sent;
+  const client = { async submit(payload) {
+    sent = payload;
+    return { type: "SUBMIT_ACK", status: "ACCEPTED", payload: { job_state: "QUEUED" } };
+  } };
+  const service = createEvaluationService(client);
+  const base = { submissionId: "limit-test", sourceCode: "int main(){}", testInput: "", expectedOutput: "" };
+  await service.submit({ ...base, limits: { wall_time_ms: 725, memory_mib: 32 } });
+  assert.deepEqual(sent.limits, { wall_time_ms: 725, memory_mib: 32 });
+  await assert.rejects(service.submit({ ...base, limits: { wall_time_ms: 9 } }), /daemon-supported bounds/);
+  await assert.rejects(service.submit({ ...base, limits: { wall_time_ms: 5001 } }), /daemon-supported bounds/);
+  await assert.rejects(service.submit({ ...base, limits: { memory_mib: 129 } }), /daemon-supported bounds/);
+  await assert.rejects(service.submit({ ...base, limits: { memory_mib: 1.5 } }), /positive safe integer/);
+  assert.equal(sent.limits.wall_time_ms, 725);
 });
 
 test("adapter recovers daemon duplicate submissions after backend restart", async () => {

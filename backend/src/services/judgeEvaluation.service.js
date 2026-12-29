@@ -2,6 +2,7 @@ const { JudgeClient, JudgeCommunicationError } = require("../socket/judgeClient"
 const RESOURCE_LIMIT_FIELDS = new Set(["compilation_timeout_ms", "cpu_time_seconds", "wall_time_ms", "memory_mib", "file_size_bytes", "max_file_descriptors"]);
 const VERDICTS = new Set(["AC", "WA", "CE", "TLE", "RE", "IE"]);
 const MAX_TEST_CASES = 100;
+const LIMIT_BOUNDS = Object.freeze({ wall_time_ms: [10, 5000], memory_mib: [1, 128] });
 
 function createEvaluationService(client) {
   if (!client) throw new TypeError("A judge client is required.");
@@ -29,6 +30,9 @@ function createEvaluationService(client) {
       for (const [field, value] of Object.entries(limits)) {
         if (!RESOURCE_LIMIT_FIELDS.has(field)) throw new TypeError(`Unsupported resource limit: ${field}.`);
         if (!Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid resource limit: ${field} must be a positive safe integer.`);
+        if (LIMIT_BOUNDS[field] && (value < LIMIT_BOUNDS[field][0] || value > LIMIT_BOUNDS[field][1])) {
+          throw new TypeError(`Invalid resource limit: ${field} is outside the daemon-supported bounds.`);
+        }
       }
     }
     return { submissionId, sourceCode, language, ...(normalizedCases ? { testCases: normalizedCases } : { testInput, expectedOutput }), limits };
@@ -76,4 +80,4 @@ function createEvaluationService(client) {
 function validateId(id) {
   if (typeof id !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(id)) throw new TypeError("submissionId must be a valid stable identifier.");
 }
-module.exports = { createEvaluationService, validateId, RESOURCE_LIMIT_FIELDS, MAX_TEST_CASES };
+module.exports = { createEvaluationService, validateId, RESOURCE_LIMIT_FIELDS, LIMIT_BOUNDS, MAX_TEST_CASES };

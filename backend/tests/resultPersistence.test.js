@@ -13,7 +13,7 @@ test("final result persistence uses a transaction and idempotent terminal guard"
 test("collector submits trusted DB test cases and has bounded batch settings", async () => {
   let request;
   const repository = {
-    async findPending() { return [{ id: "s1", problem_id: "p1", source_code: "int main(){}", language: "cpp", status: "QUEUED" }]; },
+    async findPending() { return [{ id: "s1", problem_id: "p1", source_code: "int main(){}", language: "cpp", status: "QUEUED", time_limit_ms: 725, memory_limit_bytes: String(32 * 1024 * 1024) }]; },
     async getTrustedTestCases() { return [{ id: "tc1", input: "1", expected_output: "1" }]; },
     async updateStatus() {},
   };
@@ -22,6 +22,7 @@ test("collector submits trusted DB test cases and has bounded batch settings", a
     intervalMs: 60000, batchSize: 5, concurrency: 1, logger: { error() {} } });
   collector.start(); await new Promise(resolve => setTimeout(resolve, 20)); await collector.stop();
   assert.equal(request.testCases[0].expectedOutput, "1");
+  assert.deepEqual(request.limits, { wall_time_ms: 725, memory_mib: 32 });
   assert.throws(() => createResultCollector({ submissionRepository: repository, resultRepository: {}, evaluationService: {}, batchSize: 101 }), /batchSize/);
 });
 
@@ -61,4 +62,24 @@ test("collector restores trusted case IDs before persisting a result after resta
   await collector.stop();
   assert.deepEqual(receivedCases.map(item => item.testCaseId), ["tc-a", "tc-b"]);
   assert.deepEqual(persisted.result.testResults.map(item => item.testCaseId), ["tc-a", "tc-b"]);
+});
+
+test("collector fails a queued job safely when stored problem limits are unsupported", async () => {
+  let submitted = false;
+  let status;
+  const collector = createResultCollector({
+    submissionRepository: {
+      async findPending() { return [{ id: "bad-limits", problem_id: "p1", source_code: "int main(){}", language: "cpp", status: "QUEUED", time_limit_ms: 5001, memory_limit_bytes: String(129 * 1024 * 1024) }]; },
+      async getTrustedTestCases() { return [{ id: "tc1", input: "", expected_output: "" }]; },
+      async updateStatus(_id, nextStatus) { status = nextStatus; },
+    },
+    resultRepository: { async persistFinal() {} },
+    evaluationService: { async submitEvaluation() { submitted = true; } },
+    intervalMs: 60000, batchSize: 1, concurrency: 1, logger: { error() {} },
+  });
+  collector.start();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  await collector.stop();
+  assert.equal(status, "FAILED");
+  assert.equal(submitted, false);
 });
