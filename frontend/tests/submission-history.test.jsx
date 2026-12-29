@@ -24,12 +24,14 @@ describe("student submission history", () => {
     mount("student", "/history");
     expect(await screen.findByRole("heading", { name: "Addition" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Submission history" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Leaderboard" })).toBeTruthy();
     expect(submissionHistoryApi.list).toHaveBeenCalled();
   });
   it("redirects instructors and does not call student APIs", async () => {
     mount("instructor", "/history");
     expect(await screen.findByRole("heading", { name: "Workspace dashboard" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Submission history" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Leaderboard" })).toBeNull();
     expect(submissionHistoryApi.list).not.toHaveBeenCalled();
   });
   it("uses aggregate counts and exposes only safe public results", async () => {
