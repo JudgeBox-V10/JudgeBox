@@ -81,7 +81,10 @@ function createTestCaseRouter({ pool, repository, authenticate } = {}) {
   });
   router.delete("/testcases/:testCaseId", authenticated, instructor, loadTestCase, async (req, res, next) => {
     try { await repo.deleteTestCase(req.testCase.id); return res.status(204).end(); }
-    catch (error) { return next(error); }
+    catch (error) {
+      if (error.code === "23503") return res.status(409).json({ error: { code: "TEST_CASE_IN_USE", message: "This test case is referenced by submission history and cannot be deleted." } });
+      return next(error);
+    }
   });
   return router;
 }

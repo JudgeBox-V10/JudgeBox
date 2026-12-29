@@ -1,4 +1,5 @@
 const TERMINAL = new Set(["COMPLETED", "FAILED"]);
+const PERMANENT_ERRORS = new Set(["INVALID_LIMITS", "INVALID_REQUEST", "MESSAGE_TOO_LARGE", "INVALID_DAEMON_RESPONSE", "INVALID_TEST_CASE_MAPPING", "SUBMISSION_NOT_FOUND"]);
 const MIB = 1024 * 1024;
 function daemonLimits(job) {
   const wallTimeMs = Number(job.time_limit_ms);
@@ -20,7 +21,7 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
     try {
       // Always reload trusted cases so result IDs can be reconstructed after a backend restart.
       const cases = await submissionRepository.getTrustedTestCases(job.problem_id);
-      if (!cases.length) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
+      if (!cases.length || cases.length > 100) { await submissionRepository.updateStatus(job.id, "FAILED"); return; }
       const trustedCases = cases.map(testCase => ({
         testCaseId: testCase.id, input: testCase.input, expectedOutput: testCase.expected_output,
       }));
@@ -49,6 +50,9 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
       if (result.status === "COMPLETED" || result.verdict) await resultRepository.persistFinal(job.id, job.problem_id, result);
     } catch (error) {
       logger.error?.("Submission result collection failed", { submissionId: job.id, code: error.code || error.name });
+      if (PERMANENT_ERRORS.has(error.code) || error instanceof TypeError) {
+        await submissionRepository.updateStatus(job.id, "FAILED");
+      }
     } finally { inFlight.delete(job.id); }
   }
   async function poll() {
