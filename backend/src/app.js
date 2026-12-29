@@ -12,6 +12,8 @@ const errorMiddleware = require("./middleware/error.middleware");
 
 const app = express();
 app.disable('x-powered-by');
+// Enable only when the backend is private behind the single trusted frontend proxy.
+if (process.env.TRUST_FRONTEND_PROXY === '1') app.set('trust proxy', 1);
 
 // CORS configuration
 app.use(
