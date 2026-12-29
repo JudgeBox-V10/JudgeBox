@@ -131,7 +131,10 @@ int main(){
     const auto multiSource=fixture.file("multi.cpp",
         "#include <iostream>\n#include <csignal>\nint main(){int n;if(!(std::cin>>n))return 1;if(n==3){for(;;){}}if(n==4){raise(SIGSEGV);}std::cout<<n*2;}\n");
     JudgeConfig multiConfig=config;multiConfig.workerCount=1;
-    multiConfig.compilerPath=compilerWrapper.string();multiConfig.defaultLimits.wallTimeMs=150;
+    multiConfig.compilerPath=compilerWrapper.string();
+    // Allow normal process startup under loaded CI runners, while the infinite
+    // loop still exceeds the wall-clock limit well before the default CPU limit.
+    multiConfig.defaultLimits.wallTimeMs=1000;
     Harness multi(multiConfig);multi.start();
     Job multiJob;multiJob.sourcePath=multiSource.string();multiJob.limits=multiConfig.defaultLimits;
     multiJob.testCases={{"1","2"},{"2","5"},{"3","6"},{"4","8"}};
@@ -146,7 +149,7 @@ int main(){
     require(multiResult.testCaseResults.size()==4,"one result per test case");
     require(multiResult.testCaseResults[0].verdict==Verdict::AC,"first case accepted");
     require(multiResult.testCaseResults[1].verdict==Verdict::WA,"second case wrong answer");
-    require(multiResult.testCaseResults[2].verdict==Verdict::TLE,"third case timeout");
+    require(multiResult.testCaseResults[2].verdict==Verdict::TLE&&multiResult.testCaseResults[2].execution.wallTimeExceeded,"third case wall-clock timeout");
     require(multiResult.testCaseResults[3].verdict==Verdict::RE,"fourth case runtime error");
     require(multiResult.testCaseResults[3].execution.terminationSignal==SIGSEGV,"fourth case records SIGSEGV");
     require(multiResult.verdict==Verdict::TLE,"aggregate verdict uses most severe test outcome");
