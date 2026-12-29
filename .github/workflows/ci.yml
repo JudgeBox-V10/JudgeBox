@@ -52,9 +52,13 @@ jobs:
       - name: Build OS-core Docker image
         run: |
           if [ -f Dockerfile ]; then
-            docker build \
-              --build-arg BASE_IMAGE=public.ecr.aws/docker/library/ubuntu:24.04 \
-              -t judgebox-core:ci .
+            # Both registries publish the Docker Official Ubuntu image. A
+            # registry quota must not prevent us from testing the Docker build.
+            if ! docker build --build-arg BASE_IMAGE=public.ecr.aws/docker/library/ubuntu:24.04 -t judgebox-core:ci .; then
+              echo "ECR build failed; retrying with the official Docker Hub image."
+              sleep 10
+              docker build --build-arg BASE_IMAGE=docker.io/library/ubuntu:24.04 -t judgebox-core:ci .
+            fi
           else
             echo "Dockerfile not available. Skipping Docker build."
           fi
