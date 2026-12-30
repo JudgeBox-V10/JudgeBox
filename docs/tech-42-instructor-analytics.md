@@ -156,6 +156,7 @@ Attempts and acceptance rate use eligible completed outcomes. `distinctStudentsA
     "timeoutRatePercent": 10,
     "evaluationRecordCount": 72,
     "executionTimeMeasurementCount": 68,
+    "executionDurationSubmissionCount": 30,
     "averageExecutionTimeMs": 22.5,
     "maximumExecutionTimeMs": 93,
     "memoryMeasurementCount": 68,
@@ -168,7 +169,7 @@ Attempts and acceptance rate use eligible completed outcomes. `distinctStudentsA
 }
 ```
 
-Execution time, memory and CPU aggregates operate on valid, non-null `evaluation_results` rows for completed submissions that reached execution (`AC`, `WA`, `TLE`, `RE`). These are per-test-case measurements, not one value per submission. Measurement-count fields disclose each aggregate's denominator; missing measurements remain `null` and are not treated as zero. `evaluationRecordCount` counts joined test-case records. TLE, RE and CE counts are distinct submission counts from persisted submission verdicts. Timeout rate is TLE submissions divided by completed `AC`, `WA`, `TLE`, and `RE` submissions. The schema does not store compilation duration or process-level metrics, so those are not reported.
+Execution records are per-test-case rows. `evaluationRecordCount`, memory statistics, and CPU statistics count valid per-case records; their measurement counts use non-null values for the corresponding field. Their averages and maxima are per-case measurements. `executionTimeMeasurementCount` is the number of non-null per-case duration measurements. For the US-14 average execution duration, valid per-case durations are summed per submission and `averageExecutionTimeMs` is averaged over submissions with at least one duration; `executionDurationSubmissionCount` is that denominator. `maximumExecutionTimeMs` is the maximum per-submission sum. Missing values remain `null` and are not treated as zero. Measurements from valid completed cases are retained even if another case made the overall submission fail internally; IE case rows themselves are excluded. TLE, RE and CE counts are distinct completed submission counts. Timeout rate is completed TLE submissions divided by completed `AC`, `WA`, `TLE`, and `RE` submissions. The schema does not store compilation duration or process-level metrics, so those are not reported.
 
 ## Errors
 

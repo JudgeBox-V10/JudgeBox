@@ -37,8 +37,9 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
     const students = ['Ada', 'Lin', 'No Attempts'].map(name => users.find(user => user.name === name));
     const { rows: problemFixtureRows } = await pool.query(`INSERT INTO problems(slug,title,description,difficulty,status,creator_id) VALUES
       ('analytics-one','One','One','Easy','PUBLISHED',$1), ('analytics-two','Two','Two','Hard','PUBLISHED',$1),
-      ('analytics-other','Other','Other','Medium','PUBLISHED',$2) RETURNING id,title`, [instructor.id, otherInstructor.id]);
-    const problems = ['One', 'Two', 'Other'].map(title => problemFixtureRows.find(problem => problem.title === title));
+      ('analytics-other','Other','Other','Medium','PUBLISHED',$2),
+      ('analytics-empty','Empty','Empty','Easy','PUBLISHED',$1) RETURNING id,title`, [instructor.id, otherInstructor.id]);
+    const problems = ['One', 'Two', 'Other', 'Empty'].map(title => problemFixtureRows.find(problem => problem.title === title));
     const { rows: cases } = await pool.query(`INSERT INTO test_cases(problem_id,input,expected_output,position) VALUES
       ($1,'a','a',1),($1,'b','b',2),($2,'c','c',1),($3,'d','d',1) RETURNING id,problem_id`,
     [problems[0].id, problems[1].id, problems[2].id]);
@@ -58,9 +59,12 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
       return row.id;
     }
 
-    await submission(0, 0, 'COMPLETED', 'AC', '2026-01-01T00:00:00Z', [
+    const firstAcceptedSubmission = await submission(0, 0, 'COMPLETED', 'AC', '2026-01-01T00:00:00Z', [
       { caseIndex: 0, ms: 10, memory: 100, cpu: 5 }, { caseIndex: 1, ms: 20, memory: 200, cpu: null },
     ]);
+    await assert.rejects(pool.query(`INSERT INTO evaluation_results
+      (submission_id,test_case_id,problem_id,verdict) VALUES ($1,$2,$3,'AC')`,
+    [firstAcceptedSubmission, cases.find(row => row.problem_id === problems[0].id).id, problems[0].id]), { code: '23505' });
     await submission(0, 0, 'COMPLETED', 'AC', '2026-01-02T08:00:00Z', [{ ms: 40, memory: 300, cpu: 12 }]);
     await submission(0, 1, 'COMPLETED', 'WA', '2026-01-02T12:00:00Z', [{ ms: 30, memory: 300, cpu: 8 }]);
     await submission(1, 0, 'COMPLETED', 'TLE', '2026-01-03T00:00:00Z', [{ ms: null, memory: 400, cpu: null }]);
@@ -69,11 +73,14 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
     await submission(2, 1, 'QUEUED', null, '2026-01-04T01:00:00Z');
     await submission(2, 1, 'RUNNING', null, '2026-01-04T02:00:00Z');
     await submission(0, 1, 'COMPLETED', 'RE', '2026-01-05T00:00:00Z', [{ ms: 60, memory: null, cpu: 11, signal: 11 }]);
-    await submission(0, 0, 'FAILED', 'IE', '2026-01-06T00:00:00Z');
+    await submission(0, 0, 'FAILED', 'IE', '2026-01-06T00:00:00Z', [
+      { caseIndex: 0, verdict: 'AC', ms: 70, memory: null, cpu: null },
+      { caseIndex: 1, verdict: 'IE', ms: null, memory: null, cpu: null },
+    ]);
     await submission(0, 2, 'COMPLETED', 'AC', '2026-01-07T00:00:00Z', [{ ms: 900, memory: 900, cpu: 700 }]);
 
     assert.deepEqual(await report('overview'), {
-      totalStudents: 3, totalProblems: 2, totalSubmissions: 10, acceptedSubmissions: 2,
+      totalStudents: 3, totalProblems: 3, totalSubmissions: 10, acceptedSubmissions: 2,
       unsuccessfulSubmissions: 4, eligibleCompletedSubmissions: 6, internalErrorSubmissions: 2,
       acceptanceRatePercent: 33.33,
     });
@@ -91,6 +98,9 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
 
     const studentRows = await report('students');
     assert.equal(studentRows.pagination.total, 2);
+    assert.equal(studentRows.students.some(row => row.studentId === students[2].id), false,
+      'students without eligible completed outcomes are omitted by the documented policy');
+    assert.deepEqual((await report('students', { studentId: students[2].id })).students, []);
     const ada = studentRows.students.find(row => row.studentId === students[0].id);
     assert.deepEqual({ attempts: ada.totalAttempts, accepted: ada.acceptedSubmissions,
       unsuccessful: ada.unsuccessfulSubmissions, solved: ada.problemsSolved, rate: ada.acceptanceRatePercent },
@@ -104,12 +114,17 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
     assert.equal(beyond.pagination.total, 2);
 
     const problemRows = await report('problems');
-    assert.equal(problemRows.length, 2, 'only this instructor\'s problems are visible');
+    assert.equal(problemRows.length, 3, 'all this instructor\'s problems are visible, including an empty problem');
     const one = problemRows.find(row => row.problemId === problems[0].id);
     assert.deepEqual({ attempts: one.totalAttempts, accepted: one.acceptedSubmissions,
       attempted: one.distinctStudentsAttempted, solved: one.distinctStudentsSolved,
       acceptance: one.acceptanceRatePercent, solveRate: one.solveRatePercent },
     { attempts: 3, accepted: 2, attempted: 2, solved: 1, acceptance: 66.67, solveRate: 50 });
+    const emptyProblem = problemRows.find(row => row.problemId === problems[3].id);
+    assert.deepEqual({ attempts: emptyProblem.totalAttempts, accepted: emptyProblem.acceptedSubmissions,
+      acceptance: emptyProblem.acceptanceRatePercent, attempted: emptyProblem.distinctStudentsAttempted,
+      solved: emptyProblem.distinctStudentsSolved, solveRate: emptyProblem.solveRatePercent },
+    { attempts: 0, accepted: 0, acceptance: 0, attempted: 0, solved: 0, solveRate: 0 });
     assert.deepEqual(await report('problems', { problemId: problems[1].id, studentId: students[0].id, verdict: 'RE' }).then(rows => rows.map(row => row.totalAttempts)), [1]);
     assert.deepEqual(await report('problems', { problemId: problems[2].id }), []);
 
@@ -119,10 +134,11 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
     assert.equal(execution.runtimeErrorSubmissions, 1);
     assert.equal(execution.compilationErrorSubmissions, 1);
     assert.equal(execution.timeoutRatePercent, 20);
-    assert.equal(execution.evaluationRecordCount, 6);
-    assert.equal(execution.executionTimeMeasurementCount, 5);
-    assert.equal(execution.averageExecutionTimeMs, 32);
-    assert.equal(execution.maximumExecutionTimeMs, 60);
+    assert.equal(execution.evaluationRecordCount, 7);
+    assert.equal(execution.executionTimeMeasurementCount, 6);
+    assert.equal(execution.executionDurationSubmissionCount, 5);
+    assert.equal(execution.averageExecutionTimeMs, 46);
+    assert.equal(execution.maximumExecutionTimeMs, 70);
     assert.equal(execution.averageMemoryBytes, 260);
     assert.equal(execution.maximumMemoryBytes, 400);
     assert.equal(execution.averageCpuTimeMs, 9);

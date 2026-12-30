@@ -176,26 +176,37 @@ function createAnalyticsRepository(pool) {
     },
 
     async execution(filter = {}, instructorId) {
-      const { rows: [row] } = await filtered(`SELECT
+      const { rows: [row] } = await filtered(`, measured_cases AS (
+          SELECT f.id AS submission_id, er.id AS evaluation_id, er.execution_time_ms,
+            er.memory_bytes, er.cpu_time_ms
+          FROM filtered f
+          JOIN evaluation_results er ON er.submission_id = f.id
+          WHERE f.status IN ('COMPLETED','FAILED')
+            AND er.verdict IN ('AC','WA','TLE','RE')
+        ), submission_durations AS (
+          SELECT submission_id, SUM(execution_time_ms) AS total_execution_time_ms
+          FROM measured_cases
+          WHERE execution_time_ms IS NOT NULL
+          GROUP BY submission_id
+        )
+        SELECT
         COUNT(DISTINCT f.id) FILTER (WHERE f.status = 'COMPLETED' AND f.verdict = 'TLE') AS timeouts,
         COUNT(DISTINCT f.id) FILTER (WHERE f.status = 'COMPLETED' AND f.verdict = 'RE') AS runtime_errors,
         COUNT(DISTINCT f.id) FILTER (WHERE f.status = 'COMPLETED' AND f.verdict = 'CE') AS compilation_errors,
         COUNT(DISTINCT f.id) FILTER (WHERE ${REACHED_EXECUTION}) AS reached_execution,
-        COUNT(er.id) AS evaluation_records,
-        COUNT(er.execution_time_ms) AS execution_time_measurements,
-        AVG(er.execution_time_ms) AS average_execution_time_ms,
-        MAX(er.execution_time_ms) AS maximum_execution_time_ms,
-        COUNT(er.memory_bytes) AS memory_measurements,
-        AVG(er.memory_bytes) AS average_memory_bytes,
-        MAX(er.memory_bytes) AS maximum_memory_bytes,
-        COUNT(er.cpu_time_ms) AS cpu_time_measurements,
-        AVG(er.cpu_time_ms) AS average_cpu_time_ms,
-        MAX(er.cpu_time_ms) AS maximum_cpu_time_ms
+        COUNT(mc.evaluation_id) AS evaluation_records,
+        COUNT(mc.execution_time_ms) AS execution_time_measurements,
+        (SELECT COUNT(*) FROM submission_durations) AS execution_duration_submissions,
+        (SELECT AVG(total_execution_time_ms) FROM submission_durations) AS average_execution_time_ms,
+        (SELECT MAX(total_execution_time_ms) FROM submission_durations) AS maximum_execution_time_ms,
+        COUNT(mc.memory_bytes) AS memory_measurements,
+        AVG(mc.memory_bytes) AS average_memory_bytes,
+        MAX(mc.memory_bytes) AS maximum_memory_bytes,
+        COUNT(mc.cpu_time_ms) AS cpu_time_measurements,
+        AVG(mc.cpu_time_ms) AS average_cpu_time_ms,
+        MAX(mc.cpu_time_ms) AS maximum_cpu_time_ms
         FROM filtered f
-        LEFT JOIN evaluation_results er ON er.submission_id = f.id
-          AND f.verdict IN ('AC','WA','TLE','RE')
-          AND er.verdict IN ('AC','WA','TLE','RE')
-        WHERE f.status = 'COMPLETED' AND f.verdict IN ('AC','WA','TLE','RE','CE')`, filter, instructorId);
+        LEFT JOIN measured_cases mc ON mc.submission_id = f.id`, filter, instructorId);
       const reached = numeric(row, 'reached_execution');
       const timeouts = numeric(row, 'timeouts');
       return {
@@ -207,6 +218,7 @@ function createAnalyticsRepository(pool) {
         timeoutRatePercent: percent(timeouts, reached),
         evaluationRecordCount: numeric(row, 'evaluation_records'),
         executionTimeMeasurementCount: numeric(row, 'execution_time_measurements'),
+        executionDurationSubmissionCount: numeric(row, 'execution_duration_submissions'),
         averageExecutionTimeMs: numeric(row, 'average_execution_time_ms'),
         maximumExecutionTimeMs: numeric(row, 'maximum_execution_time_ms'),
         memoryMeasurementCount: numeric(row, 'memory_measurements'),
