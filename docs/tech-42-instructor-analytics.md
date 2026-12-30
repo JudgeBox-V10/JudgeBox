@@ -1,6 +1,6 @@
 # TECH-42 — Instructor Analytics API
 
-All six endpoints require an authenticated instructor session in the existing `judgebox_session` cookie. Missing or invalid sessions return `401`; a student session returns `403`. Student IDs and roles come from persisted sessions, never query parameters. Responses contain aggregate data and student display names only; they do not return email addresses, source, passwords, sessions, or test-case content.
+All six endpoints require an authenticated instructor session in the existing `judgebox_session` cookie. Missing or invalid sessions return `401`; a student session returns `403`. Student IDs and roles come from persisted sessions, never query parameters. Submission and problem performance aggregates are limited to problems created by the authenticated instructor, matching the existing problem-management ownership policy. Responses contain aggregate data and student display names only; they do not return email addresses, source, passwords, sessions, or test-case content.
 
 ## Filters and reporting rules
 
@@ -24,7 +24,7 @@ Completed student-facing outcomes are `AC`, `WA`, `CE`, `TLE`, and `RE` on `COMP
 
 Example: `GET /api/analytics/overview?from=2026-01-01&to=2026-01-31`
 
-Returns all registered student accounts and problems unless the matching `studentId` or `problemId` narrows that population count. Submission metrics use all supplied filters.
+`totalStudents` counts registered student accounts (instructors are excluded); it is a population count and does not expose student identities. `totalProblems` counts only problems created by the authenticated instructor and is narrowed by `problemId` when supplied. Submission metrics use all supplied filters and are restricted to that instructor's problems.
 
 ```json
 {
@@ -41,7 +41,7 @@ Returns all registered student accounts and problems unless the matching `studen
 }
 ```
 
-`totalSubmissions` includes pending and internal-error submissions in the filtered creation-time scope. Acceptance rate is `acceptedSubmissions / eligibleCompletedSubmissions * 100`; `IE` and unfinished submissions are excluded. Instructor accounts are not students.
+`totalSubmissions` includes pending and internal-error submissions for the instructor's problems in the filtered creation-time scope. Acceptance rate is `acceptedSubmissions / eligibleCompletedSubmissions * 100`; `IE` and unfinished submissions are excluded. Instructor accounts are not students.
 
 ## Verdict distribution
 
@@ -118,7 +118,7 @@ Pagination defaults to page 1 and 20 students; page size is limited to 100 and p
 
 `GET /api/analytics/problems?studentId=...&verdict=AC`
 
-All problems are returned unless `problemId` is supplied. Problems with no eligible matching attempts have zero counts and zero rates.
+Only problems created by the authenticated instructor are returned, unless `problemId` narrows the list. Problems with no eligible matching attempts have zero counts and zero rates. An ID belonging to another instructor returns an empty list.
 
 ```json
 {

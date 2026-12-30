@@ -3,7 +3,7 @@ function createAnalyticsController({ service }) {
   for (const name of ['overview', 'verdicts', 'activity', 'students', 'problems', 'execution']) {
     controller[name] = async (req, res, next) => {
       try {
-        const result = await service[name](req.query);
+        const result = await service[name](req.query, req.user.id);
         if (result.validationError) {
           return res.status(400).json({
             error: {

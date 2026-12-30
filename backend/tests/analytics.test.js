@@ -26,12 +26,13 @@ test('analytics filters validate UUIDs, verdicts and inclusive UTC calendar date
 test('analytics service validates filters before calling PostgreSQL repository methods', async () => {
   const calls = [];
   const names = ['overview', 'verdicts', 'activity', 'students', 'problems', 'execution'];
-  const repository = Object.fromEntries(names.map(name => [name, async filter => { calls.push([name, filter]); return {}; }]));
+  const repository = Object.fromEntries(names.map(name => [name, async (filter, instructorId) => { calls.push([name, filter, instructorId]); return {}; }]));
   const service = createAnalyticsService(repository);
+  const instructorId = randomUUID();
   await service.overview({ studentId: 'bad' });
   assert.equal(calls.length, 0);
-  await service.activity({ from: '2026-03-01', to: '2026-03-02' });
-  assert.deepEqual(calls, [['activity', { from: '2026-03-01T00:00:00.000Z', to: '2026-03-03T00:00:00.000Z' }]]);
+  await service.activity({ from: '2026-03-01', to: '2026-03-02' }, instructorId);
+  assert.deepEqual(calls, [['activity', { from: '2026-03-01T00:00:00.000Z', to: '2026-03-03T00:00:00.000Z' }, instructorId]]);
 });
 
 test('analytics SQL uses bound filter values and distinct submission counts for execution metrics', async () => {
@@ -44,8 +45,11 @@ test('analytics SQL uses bound filter values and distinct submission counts for 
       maximum_memory_bytes: null, cpu_time_measurements: '0', average_cpu_time_ms: null, maximum_cpu_time_ms: null }] };
   } });
   const value = 'AC\' OR TRUE --';
-  await repository.execution({ verdict: value, studentId: 'student' });
+  const instructorId = randomUUID();
+  await repository.execution({ verdict: value, studentId: 'student' }, instructorId);
   assert.deepEqual(statements[0].values.slice(0, 3), ['student', null, value]);
+  assert.equal(statements[0].values[5], instructorId);
+  assert.ok(statements[0].sql.includes('p.creator_id = $6'));
   assert.ok(statements[0].sql.includes('COUNT(DISTINCT f.id)'));
   assert.ok(!statements[0].sql.includes(value));
   assert.equal((await repository.execution()).averageMemoryBytes, null);
@@ -70,6 +74,7 @@ test('all analytics routes require an instructor session and reject invalid filt
   const names = ['overview', 'verdicts', 'activity', 'students', 'problems', 'execution'];
   const secret = 'analytics-test-secret-0123456789-abcdefghijklmnopqrstuvwxyz';
   const roles = new Map([['student-id', 'student'], ['instructor-id', 'instructor']]);
+  const calledWith = [];
   const pool = { async query(_sql, values) {
     const id = values[1];
     return { rows: roles.has(id) ? [{ id, name: id, role: roles.get(id) }] : [] };
@@ -77,9 +82,13 @@ test('all analytics routes require an instructor session and reject invalid filt
   const app = express();
   app.use(cookieParser());
   app.use('/api/analytics', createAnalyticsRouter({ pool, JWT_SECRET: secret,
-    service: Object.fromEntries(names.map(name => [name, async query => query.verdict === 'bad'
-      ? { validationError: [{ path: ['verdict'], message: 'Unsupported verdict.' }] }
-      : { ok: name } ])),
+    service: Object.fromEntries(names.map(name => [name, async (query, instructorId) => {
+      if (query.verdict === 'bad' || query.instructorId) {
+        return { validationError: [{ path: [query.verdict === 'bad' ? 'verdict' : 'instructorId'], message: 'Invalid analytics filter.' }] };
+      }
+      calledWith.push(instructorId);
+      return { ok: name };
+    }])),
   }));
   function cookie(id) {
     return `judgebox_session=${jwt.sign({ sub: id, jti: randomUUID() }, secret,
@@ -91,7 +100,10 @@ test('all analytics routes require an instructor session and reject invalid filt
     await request(app).get(`/api/analytics/${name}`).expect(401);
     await request(app).get(`/api/analytics/${name}`).set('Cookie', studentCookie).expect(403);
     await request(app).get(`/api/analytics/${name}?verdict=bad`).set('Cookie', instructorCookie).expect(400);
+    await request(app).get(`/api/analytics/${name}?instructorId=student-id`).set('Cookie', instructorCookie).expect(400);
     const response = await request(app).get(`/api/analytics/${name}`).set('Cookie', instructorCookie).expect(200);
     assert.deepEqual(response.body, name === 'students' ? { ok: name } : { [name]: { ok: name } });
   }
+  assert.equal(calledWith.length, names.length);
+  assert.ok(calledWith.every(id => id === 'instructor-id'), 'instructor scope comes from authenticated session');
 });

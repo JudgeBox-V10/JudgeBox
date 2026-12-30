@@ -6,6 +6,7 @@ const FILTERED = `WITH filtered AS (
   SELECT s.id, s.user_id, s.problem_id, s.status, s.verdict, s.created_at, s.completed_at
   FROM submissions s
   JOIN users u ON u.id = s.user_id AND u.role = 'student'
+  JOIN problems p ON p.id = s.problem_id AND p.creator_id = $6
   WHERE ($1::uuid IS NULL OR s.user_id = $1)
     AND ($2::uuid IS NULL OR s.problem_id = $2)
     AND ($3::text IS NULL OR s.verdict = $3)
@@ -13,9 +14,9 @@ const FILTERED = `WITH filtered AS (
     AND ($5::timestamptz IS NULL OR s.created_at < $5)
 )`;
 
-function valuesFor(filter = {}) {
+function valuesFor(filter = {}, instructorId) {
   return [filter.studentId || null, filter.problemId || null, filter.verdict || null,
-    filter.from || null, filter.to || null];
+    filter.from || null, filter.to || null, instructorId || null];
 }
 
 function numeric(row, field) {
@@ -40,21 +41,21 @@ function distributionPercentages(counts, total) {
 function createAnalyticsRepository(pool) {
   if (!pool || typeof pool.query !== 'function') throw new TypeError('A database pool with a query function is required.');
 
-  async function filtered(sql, filter, extraValues = []) {
-    return pool.query(`${FILTERED} ${sql}`, [...valuesFor(filter), ...extraValues]);
+  async function filtered(sql, filter, instructorId, extraValues = []) {
+    return pool.query(`${FILTERED} ${sql}`, [...valuesFor(filter, instructorId), ...extraValues]);
   }
 
   return {
-    async overview(filter = {}) {
+    async overview(filter = {}, instructorId) {
       const { rows: [row] } = await filtered(`SELECT
         (SELECT COUNT(*) FROM users WHERE role = 'student' AND ($1::uuid IS NULL OR id = $1)) AS total_students,
-        (SELECT COUNT(*) FROM problems WHERE $2::uuid IS NULL OR id = $2) AS total_problems,
+        (SELECT COUNT(*) FROM problems WHERE creator_id = $6 AND ($2::uuid IS NULL OR id = $2)) AS total_problems,
         COUNT(f.id) AS total_submissions,
         COUNT(f.id) FILTER (WHERE f.status = 'COMPLETED' AND f.verdict = 'AC') AS accepted,
         COUNT(f.id) FILTER (WHERE f.${ELIGIBLE} AND f.verdict <> 'AC') AS unsuccessful,
         COUNT(f.id) FILTER (WHERE f.${ELIGIBLE}) AS eligible_completed,
         COUNT(f.id) FILTER (WHERE f.status IN ('COMPLETED','FAILED') AND f.verdict = 'IE') AS internal_errors
-        FROM filtered f`, filter);
+        FROM filtered f`, filter, instructorId);
       const accepted = numeric(row, 'accepted');
       const unsuccessful = numeric(row, 'unsuccessful');
       return {
@@ -69,11 +70,11 @@ function createAnalyticsRepository(pool) {
       };
     },
 
-    async verdicts(filter = {}) {
+    async verdicts(filter = {}, instructorId) {
       const { rows } = await filtered(`SELECT f.verdict, COUNT(*) AS count
         FROM filtered f
         WHERE f.status IN ('COMPLETED','FAILED') AND f.verdict IS NOT NULL
-        GROUP BY f.verdict`, filter);
+        GROUP BY f.verdict`, filter, instructorId);
       const counts = new Map(rows.map(row => [row.verdict, numeric(row, 'count')]));
       const values = VERDICTS.map(verdict => counts.get(verdict) || 0);
       const total = values.reduce((sum, count) => sum + count, 0);
@@ -84,17 +85,17 @@ function createAnalyticsRepository(pool) {
       };
     },
 
-    async activity(filter = {}) {
+    async activity(filter = {}, instructorId) {
       const { rows } = await filtered(`SELECT (f.created_at AT TIME ZONE 'UTC')::date::text AS date,
           COUNT(*) AS count
         FROM filtered f
         GROUP BY 1
-        ORDER BY 1`, filter);
+        ORDER BY 1`, filter, instructorId);
       return { timezone: 'UTC', groupedBy: 'submission created date',
         days: rows.map(row => ({ date: row.date, count: numeric(row, 'count') })) };
     },
 
-    async students(filter = {}) {
+    async students(filter = {}, instructorId) {
       const page = filter.page || 1;
       const pageSize = filter.pageSize || 20;
       const offset = (page - 1) * pageSize;
@@ -118,8 +119,8 @@ function createAnalyticsRepository(pool) {
           FROM student_stats ss JOIN users u ON u.id = ss.user_id
           WHERE u.role = 'student'
           ORDER BY ss.last_submission_at DESC, u.id
-          LIMIT $6 OFFSET $7
-        ) page ON TRUE`, filter, [pageSize, offset]);
+          LIMIT $7 OFFSET $8
+        ) page ON TRUE`, filter, instructorId, [pageSize, offset]);
       const total = numeric(rows[0] || {}, 'total') || 0;
       return {
         students: rows.filter(row => row.id !== null).map(row => {
@@ -140,7 +141,7 @@ function createAnalyticsRepository(pool) {
       };
     },
 
-    async problems(filter = {}) {
+    async problems(filter = {}, instructorId) {
       const { rows } = await filtered(`, eligible AS (
           SELECT * FROM filtered WHERE ${ELIGIBLE}
         )
@@ -151,9 +152,9 @@ function createAnalyticsRepository(pool) {
           COUNT(DISTINCT e.user_id) AS attempted_students,
           COUNT(DISTINCT e.user_id) FILTER (WHERE e.verdict = 'AC') AS solved_students
         FROM problems p LEFT JOIN eligible e ON e.problem_id = p.id
-        WHERE ($2::uuid IS NULL OR p.id = $2)
+        WHERE p.creator_id = $6 AND ($2::uuid IS NULL OR p.id = $2)
         GROUP BY p.id, p.title, p.difficulty
-        ORDER BY p.title, p.id`, filter);
+        ORDER BY p.title, p.id`, filter, instructorId);
       return rows.map(row => {
         const attempts = numeric(row, 'attempts');
         const accepted = numeric(row, 'accepted');
@@ -174,7 +175,7 @@ function createAnalyticsRepository(pool) {
       });
     },
 
-    async execution(filter = {}) {
+    async execution(filter = {}, instructorId) {
       const { rows: [row] } = await filtered(`SELECT
         COUNT(DISTINCT f.id) FILTER (WHERE f.status = 'COMPLETED' AND f.verdict = 'TLE') AS timeouts,
         COUNT(DISTINCT f.id) FILTER (WHERE f.status = 'COMPLETED' AND f.verdict = 'RE') AS runtime_errors,
@@ -194,7 +195,7 @@ function createAnalyticsRepository(pool) {
         LEFT JOIN evaluation_results er ON er.submission_id = f.id
           AND f.verdict IN ('AC','WA','TLE','RE')
           AND er.verdict IN ('AC','WA','TLE','RE')
-        WHERE f.status = 'COMPLETED' AND f.verdict IN ('AC','WA','TLE','RE','CE')`, filter);
+        WHERE f.status = 'COMPLETED' AND f.verdict IN ('AC','WA','TLE','RE','CE')`, filter, instructorId);
       const reached = numeric(row, 'reached_execution');
       const timeouts = numeric(row, 'timeouts');
       return {

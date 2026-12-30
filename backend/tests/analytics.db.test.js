@@ -19,24 +19,29 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
     created = true;
     pool = createPool(process.env.TEST_DATABASE_URL, { options: `-c search_path=${schema}` });
     assert.equal(await applyMigrations(pool), 8);
+    const { rows: [instructor] } = await pool.query("INSERT INTO users(name,email,password_hash,role) VALUES ('Instructor','instructor@analytics.test','fixture','instructor') RETURNING id");
+    const { rows: [otherInstructor] } = await pool.query("INSERT INTO users(name,email,password_hash,role) VALUES ('Other Instructor','other-instructor@analytics.test','fixture','instructor') RETURNING id");
     const service = createAnalyticsService(createAnalyticsRepository(pool));
-    assert.deepEqual(await service.overview(), {
+    const report = (name, query = {}) => service[name](query, instructor.id);
+    assert.deepEqual(await report('overview'), {
       totalStudents: 0, totalProblems: 0, totalSubmissions: 0, acceptedSubmissions: 0,
       unsuccessfulSubmissions: 0, eligibleCompletedSubmissions: 0, internalErrorSubmissions: 0,
       acceptanceRatePercent: 0,
     });
-    assert.deepEqual((await service.students()).pagination, { page: 1, pageSize: 20, total: 0, totalPages: 0 });
-    assert.deepEqual((await service.verdicts()).verdicts.map(item => item.count), [0, 0, 0, 0, 0, 0]);
+    assert.deepEqual((await report('students')).pagination, { page: 1, pageSize: 20, total: 0, totalPages: 0 });
+    assert.deepEqual((await report('verdicts')).verdicts.map(item => item.count), [0, 0, 0, 0, 0, 0]);
 
     const { rows: users } = await pool.query(`INSERT INTO users(name,email,password_hash,role) VALUES
       ('Ada','ada@analytics.test','fixture','student'), ('Lin','lin@analytics.test','fixture','student'),
-      ('No Attempts','none@analytics.test','fixture','student'), ('Instructor','instructor@analytics.test','fixture','instructor') RETURNING id,role,name`);
+      ('No Attempts','none@analytics.test','fixture','student') RETURNING id,role,name`);
     const students = ['Ada', 'Lin', 'No Attempts'].map(name => users.find(user => user.name === name));
-    const { rows: problemFixtureRows } = await pool.query(`INSERT INTO problems(slug,title,description,difficulty,status) VALUES
-      ('analytics-one','One','One','Easy','PUBLISHED'), ('analytics-two','Two','Two','Hard','PUBLISHED') RETURNING id,title`);
-    const problems = ['One', 'Two'].map(title => problemFixtureRows.find(problem => problem.title === title));
+    const { rows: problemFixtureRows } = await pool.query(`INSERT INTO problems(slug,title,description,difficulty,status,creator_id) VALUES
+      ('analytics-one','One','One','Easy','PUBLISHED',$1), ('analytics-two','Two','Two','Hard','PUBLISHED',$1),
+      ('analytics-other','Other','Other','Medium','PUBLISHED',$2) RETURNING id,title`, [instructor.id, otherInstructor.id]);
+    const problems = ['One', 'Two', 'Other'].map(title => problemFixtureRows.find(problem => problem.title === title));
     const { rows: cases } = await pool.query(`INSERT INTO test_cases(problem_id,input,expected_output,position) VALUES
-      ($1,'a','a',1),($1,'b','b',2),($2,'c','c',1) RETURNING id,problem_id`, [problems[0].id, problems[1].id]);
+      ($1,'a','a',1),($1,'b','b',2),($2,'c','c',1),($3,'d','d',1) RETURNING id,problem_id`,
+    [problems[0].id, problems[1].id, problems[2].id]);
     const caseFor = problem => cases.filter(row => row.problem_id === problem.id);
 
     async function submission(userIndex, problemIndex, status, verdict, createdAt, executionCases = []) {
@@ -65,25 +70,26 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
     await submission(2, 1, 'RUNNING', null, '2026-01-04T02:00:00Z');
     await submission(0, 1, 'COMPLETED', 'RE', '2026-01-05T00:00:00Z', [{ ms: 60, memory: null, cpu: 11, signal: 11 }]);
     await submission(0, 0, 'FAILED', 'IE', '2026-01-06T00:00:00Z');
+    await submission(0, 2, 'COMPLETED', 'AC', '2026-01-07T00:00:00Z', [{ ms: 900, memory: 900, cpu: 700 }]);
 
-    assert.deepEqual(await service.overview(), {
+    assert.deepEqual(await report('overview'), {
       totalStudents: 3, totalProblems: 2, totalSubmissions: 10, acceptedSubmissions: 2,
       unsuccessfulSubmissions: 4, eligibleCompletedSubmissions: 6, internalErrorSubmissions: 2,
       acceptanceRatePercent: 33.33,
     });
-    const verdicts = await service.verdicts();
+    const verdicts = await report('verdicts');
     assert.equal(verdicts.total, 8);
     assert.deepEqual(verdicts.verdicts.map(item => item.count), [2, 1, 1, 1, 1, 2]);
-    assert.deepEqual(await service.activity({ from: '2026-01-02', to: '2026-01-03' }), {
+    assert.deepEqual(await report('activity', { from: '2026-01-02', to: '2026-01-03' }), {
       timezone: 'UTC', groupedBy: 'submission created date',
       days: [{ date: '2026-01-02', count: 2 }, { date: '2026-01-03', count: 2 }],
     });
-    assert.deepEqual((await service.activity({ studentId: students[0].id, problemId: problems[0].id, verdict: 'AC',
+    assert.deepEqual((await report('activity', { studentId: students[0].id, problemId: problems[0].id, verdict: 'AC',
       from: '2026-01-01', to: '2026-01-01' })).days, [{ date: '2026-01-01', count: 1 }]);
-    assert.equal((await service.overview({ from: '2026-01-02', to: '2026-01-02' })).totalSubmissions, 2);
-    assert.equal((await service.verdicts({ studentId: students[1].id, problemId: problems[0].id, verdict: 'TLE' })).total, 1);
+    assert.equal((await report('overview', { from: '2026-01-02', to: '2026-01-02' })).totalSubmissions, 2);
+    assert.equal((await report('verdicts', { studentId: students[1].id, problemId: problems[0].id, verdict: 'TLE' })).total, 1);
 
-    const studentRows = await service.students();
+    const studentRows = await report('students');
     assert.equal(studentRows.pagination.total, 2);
     const ada = studentRows.students.find(row => row.studentId === students[0].id);
     assert.deepEqual({ attempts: ada.totalAttempts, accepted: ada.acceptedSubmissions,
@@ -91,22 +97,23 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
     { attempts: 4, accepted: 2, unsuccessful: 2, solved: 1, rate: 50 });
     assert.equal('email' in ada, false);
     assert.equal('sourceCode' in ada, false);
-    assert.equal((await service.students({ studentId: students[0].id, problemId: problems[0].id, verdict: 'AC' })).students[0].totalAttempts, 2);
-    assert.equal((await service.students({ from: '2026-01-03', to: '2026-01-03' })).pagination.total, 1);
-    const beyond = await service.students({ page: '100' });
+    assert.equal((await report('students', { studentId: students[0].id, problemId: problems[0].id, verdict: 'AC' })).students[0].totalAttempts, 2);
+    assert.equal((await report('students', { from: '2026-01-03', to: '2026-01-03' })).pagination.total, 1);
+    const beyond = await report('students', { page: '100' });
     assert.deepEqual(beyond.students, []);
     assert.equal(beyond.pagination.total, 2);
 
-    const problemRows = await service.problems();
+    const problemRows = await report('problems');
+    assert.equal(problemRows.length, 2, 'only this instructor\'s problems are visible');
     const one = problemRows.find(row => row.problemId === problems[0].id);
     assert.deepEqual({ attempts: one.totalAttempts, accepted: one.acceptedSubmissions,
       attempted: one.distinctStudentsAttempted, solved: one.distinctStudentsSolved,
       acceptance: one.acceptanceRatePercent, solveRate: one.solveRatePercent },
     { attempts: 3, accepted: 2, attempted: 2, solved: 1, acceptance: 66.67, solveRate: 50 });
-    assert.deepEqual(await service.problems({ problemId: problems[1].id, studentId: students[0].id, verdict: 'RE' }).then(rows => rows.map(row => row.totalAttempts)), [1]);
-    assert.deepEqual(await service.problems({ problemId: randomUUID() }), []);
+    assert.deepEqual(await report('problems', { problemId: problems[1].id, studentId: students[0].id, verdict: 'RE' }).then(rows => rows.map(row => row.totalAttempts)), [1]);
+    assert.deepEqual(await report('problems', { problemId: problems[2].id }), []);
 
-    const execution = await service.execution();
+    const execution = await report('execution');
     assert.equal(execution.reachedExecutionSubmissions, 5);
     assert.equal(execution.timeLimitExceededSubmissions, 1);
     assert.equal(execution.runtimeErrorSubmissions, 1);
@@ -120,8 +127,8 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
     assert.equal(execution.maximumMemoryBytes, 400);
     assert.equal(execution.averageCpuTimeMs, 9);
     assert.equal(execution.maximumCpuTimeMs, 12);
-    assert.equal((await service.execution({ problemId: problems[1].id, verdict: 'CE' })).averageExecutionTimeMs, null);
-    assert.equal((await service.execution({ studentId: students[1].id, problemId: problems[0].id, from: '2026-01-03', to: '2026-01-03' })).timeLimitExceededSubmissions, 1);
+    assert.equal((await report('execution', { problemId: problems[1].id, verdict: 'CE' })).averageExecutionTimeMs, null);
+    assert.equal((await report('execution', { studentId: students[1].id, problemId: problems[0].id, from: '2026-01-03', to: '2026-01-03' })).timeLimitExceededSubmissions, 1);
   } finally {
     try { if (pool) await pool.end(); }
     finally {
