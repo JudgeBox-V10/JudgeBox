@@ -17,7 +17,7 @@ describe("submission page integration", () => {
     create.mockReset(); status.mockReset(); result.mockReset(); list.mockReset();
     list.mockResolvedValue({ problems: [problem] });
     status.mockResolvedValue({ submission: { id: submissionId, problemId, status: "QUEUED", verdict: null } });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ user: { id: "student-1", name: "Test Student" } }) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ user: { id: "student-1", name: "Test Student", role: "student" } }) }));
   });
 
   it("submits source, retains the returned ID in the route, and polls that confirmed ID", async () => {

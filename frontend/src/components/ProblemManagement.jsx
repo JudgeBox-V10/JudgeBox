@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { problemsApi } from '../api/problems.js';
 import './problem-management.css';
+import TestCaseManager from './TestCaseManager.jsx';
 
 const EMPTY_FORM = {
   title: '', description: '', difficulty: 'Easy', inputSpecification: '', outputSpecification: '', constraints: '',
@@ -13,15 +14,17 @@ function StatusBadge({ status }) {
   return <span className={`problem-status status-${String(status).toLowerCase()}`}>{STATUS_LABELS[status] || status}</span>;
 }
 
-function ProblemDetails({ problem, management, onBack, onEdit, onStatus, busy, message }) {
+function ProblemDetails({ problem, management, onBack, onEdit, onStatus, busy, message, statusError }) {
+  const [showCases, setShowCases] = useState(false);
   return <section className="pm-panel pm-details">
     <div className="pm-heading-row"><button className="pm-link-button" onClick={onBack}>← Back to {management ? 'problems' : 'published problems'}</button>{management && <StatusBadge status={problem.status} />}</div>
     <div className="pm-title-row"><div><span className={`pm-difficulty difficulty-${problem.difficulty.toLowerCase()}`}>{problem.difficulty}</span><h2>{problem.title}</h2></div>{management && <div className="pm-actions">{problem.status !== 'ARCHIVED' && <button className="pm-button pm-secondary" onClick={onEdit}>Edit problem</button>}{problem.status === 'DRAFT' && <button className="pm-button pm-primary" disabled={busy} onClick={() => onStatus('PUBLISHED')}>Publish</button>}{problem.status === 'PUBLISHED' && <button className="pm-button pm-secondary" disabled={busy} onClick={() => onStatus('DRAFT')}>Return to draft</button>}{problem.status !== 'ARCHIVED' && <button className="pm-button pm-danger" disabled={busy} onClick={() => onStatus('ARCHIVED')}>Archive</button>}</div>}</div>
-    {message && <p className="pm-notice" role="status">{message}</p>}
+    {message && <p className={statusError ? "pm-error" : "pm-notice"} role={statusError ? "alert" : "status"}>{message}</p>}
     <p className="pm-description">{problem.description || 'No description has been added yet.'}</p>
     <div className="pm-spec-grid"><section><h3>Input specification</h3><p>{problem.inputSpecification || 'Not specified.'}</p></section><section><h3>Output specification</h3><p>{problem.outputSpecification || 'Not specified.'}</p></section><section><h3>Constraints</h3><p>{problem.constraints || 'Not specified.'}</p></section></div>
     <div className="pm-limit-row"><span>Wall time<strong>{problem.timeLimitMs} ms</strong></span><span>Memory<strong>{(problem.memoryLimitBytes / (1024 * 1024)).toLocaleString()} MiB</strong></span><span>Updated<strong>{dateLabel(problem.updatedAt)}</strong></span></div>
     {problem.sample && <section className="pm-sample"><h3>Public sample</h3><div className="pm-sample-grid"><div><h4>Input</h4><pre>{problem.sample.input}</pre></div><div><h4>Expected output</h4><pre>{problem.sample.output}</pre></div></div></section>}
+    {management && <div className="pm-testcases"><button className="button button-secondary" aria-expanded={showCases} onClick={() => setShowCases(v => !v)}>{showCases ? "Hide test cases" : "Manage test cases"}</button>{showCases && <TestCaseManager key={problem.id + problem.status} problem={problem} />}</div>}
   </section>;
 }
 
@@ -99,7 +102,7 @@ function ProblemEditor({ problemId, onCancel, onSaved }) {
     <label className="pm-field">Output specification<textarea value={form.outputSpecification} maxLength={10000} rows={3} onChange={(event) => setField('outputSpecification', event.target.value)} /></label>
     <label className="pm-field">Constraints<textarea value={form.constraints} maxLength={10000} rows={3} onChange={(event) => setField('constraints', event.target.value)} /></label>
     <fieldset className="pm-sample-fieldset"><legend>Public sample example</legend><label className="pm-check"><input type="checkbox" checked={hasSample} disabled={busy || Boolean(problemId && hasSample)} onChange={(event) => setHasSample(event.target.checked)} /> Include a public sample case</label>{problemId && hasSample && <p className="pm-hint">The existing sample is kept for history and can be updated here.</p>}{hasSample && <div className="pm-field-grid"><label className="pm-field">Sample input<textarea value={form.sampleInput} maxLength={1048576} rows={5} onChange={(event) => setField('sampleInput', event.target.value)} /></label><label className="pm-field">Sample expected output<textarea value={form.sampleOutput} maxLength={1048576} rows={5} onChange={(event) => setField('sampleOutput', event.target.value)} /></label></div>}</fieldset>
-    <div className="pm-form-actions"><button type="button" className="pm-button pm-secondary" disabled={busy} onClick={() => save(false)}>{busy ? 'Saving…' : 'Save draft'}</button><button type="button" className="pm-button pm-primary" disabled={busy} onClick={() => save(true)}>{busy ? 'Saving…' : 'Save and publish'}</button></div>
+    <p className="pm-hint">Save your draft, open it from the problem list and choose Manage test cases before publishing.</p><div className="pm-form-actions"><button type="button" className="pm-button pm-secondary" disabled={busy} onClick={() => save(false)}>{busy ? 'Saving…' : 'Save draft'}</button><button type="button" className="pm-button pm-primary" disabled={busy} onClick={() => save(true)}>{busy ? 'Saving…' : 'Save and publish'}</button></div>
   </form>;
 }
 
@@ -159,6 +162,7 @@ export default function ProblemManagement({ role }) {
   const [problem, setProblem] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [statusError, setStatusError] = useState(false);
   const instructor = role === 'instructor';
   function showList(notice = '') { setScreen('list'); setProblemId(null); setProblem(null); setMessage(notice); }
   async function openDetails(id) {
@@ -174,14 +178,14 @@ export default function ProblemManagement({ role }) {
         ? `Publish “${problem.title}”? Students will be able to view it.`
         : `Return “${problem.title}” to draft? Students will no longer be able to view it.`;
     if (!window.confirm(question)) return;
-    setBusy(true); setMessage('');
+    setBusy(true); setMessage(''); setStatusError(false);
     try { const response = await problemsApi.changeStatus(problem.id, status); setProblem(response.problem); setMessage(status === 'ARCHIVED' ? 'Problem archived; historical submissions are preserved.' : status === 'PUBLISHED' ? 'Problem published.' : 'Problem returned to draft. Students can no longer view it.'); }
-    catch (error) { setMessage(error.message); }
+    catch (error) { setStatusError(true); setMessage(error.message); }
     finally { setBusy(false); }
   }
 
   if (screen === 'create' || screen === 'edit') return <ProblemEditor key={`${screen}-${problemId || 'new'}`} problemId={screen === 'edit' ? problemId : null} onCancel={() => showList()} onSaved={(notice) => showList(notice)} />;
-  if (screen === 'details') return problem ? <ProblemDetails problem={problem} management={instructor} onBack={() => showList()} onEdit={() => setScreen('edit')} onStatus={changeStatus} busy={busy} message={message} />
+  if (screen === 'details') return problem ? <ProblemDetails problem={problem} management={instructor} onBack={() => showList()} onEdit={() => setScreen('edit')} onStatus={changeStatus} busy={busy} message={message} statusError={statusError} />
     : <div className="pm-state">{message ? <><p className="pm-error" role="alert">{message}</p><button className="pm-button pm-secondary" onClick={() => showList()}>Back</button></> : 'Loading problem…'}</div>;
   if (!instructor) return <StudentProblemBrowser onOpen={openDetails} />;
   return <><InstructorDashboard onCreate={() => { setProblemId(null); setScreen('create'); }} onOpen={openDetails} onEdit={(id) => { setProblemId(id); setScreen('edit'); }} onMessage={setMessage} />{message && <p className="pm-toast" role="status">{message}</p>}</>;

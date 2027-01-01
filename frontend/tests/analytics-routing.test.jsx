@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 const auth = vi.hoisted(() => ({ user: { id: "i-1", role: "instructor", name: "Instructor" }, loading: false }));
@@ -32,7 +32,7 @@ describe("analytics route access", () => {
     render(<MemoryRouter initialEntries={["/analytics"]}><AppRoutes /></MemoryRouter>);
     expect(await screen.findByRole("heading", { name: "Instructor analytics" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Analytics" }).getAttribute("href")).toBe("/analytics");
-    expect(screen.getByRole("navigation", { name: "Instructor navigation" }).querySelector("a").getAttribute("href")).toBe("/analytics");
+    expect(within(screen.getByRole("navigation", { name: "Instructor navigation" })).getByRole("link", { name: "Analytics" }).getAttribute("href")).toBe("/analytics");
   });
 
   it("redirects students to their workspace and hides instructor analytics navigation", async () => {
