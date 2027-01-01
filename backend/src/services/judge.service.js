@@ -76,10 +76,13 @@ function createBackendEvaluationAdapter(judge) {
             exitCode: item.exitCode,
             terminationSignal: item.terminationSignal,
             compilerDiagnostics: result.compilation.diagnostics,
-            // The daemon v1 response exposes captured output only in legacy
-            // top-level fields, which represent the first test case.
-            actualOutput: index === 0 ? result.execution.stdout : "",
-            runtimeDiagnostics: index === 0 ? result.execution.stderr : "",
+            // New daemons return bounded previews for every test. Keep legacy
+            // first-case output for older daemons, but do not mark an unknown
+            // preview as an actual empty output.
+            actualOutput: typeof item.stdout === "string" ? item.stdout : index === 0 ? result.execution.stdout : "",
+            runtimeDiagnostics: typeof item.stderr === "string" ? item.stderr : index === 0 ? result.execution.stderr : "",
+            stdoutPreviewTruncated: typeof item.stdout === "string" && typeof item.stdoutTruncated === "boolean" ? item.stdoutTruncated : null,
+            stderrPreviewTruncated: typeof item.stderr === "string" && typeof item.stderrTruncated === "boolean" ? item.stderrTruncated : null,
           }));
 
       return {

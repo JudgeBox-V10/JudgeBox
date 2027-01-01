@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { problemsApi } from "../api/problems.js";
+import { apiUrl } from "../api/client.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import CodeEditor, { STARTER_CODE } from "../components/CodeEditor.jsx";
 import ErrorState from "../components/ErrorState.jsx";
@@ -80,16 +81,38 @@ function NewSubmission() {
   </main>;
 }
 
+function JudgeAvailability() {
+  const [available,setAvailable] = useState(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    async function check() {
+      try {
+        const response=await fetch(apiUrl("/api/health/judge"),{signal:controller.signal});
+        if (controller.signal.aborted) return;
+        if (response.status===503) setAvailable(false);
+        else if(response.ok) {
+          const data=await response.json();
+          if(!controller.signal.aborted && typeof data.ready==="boolean")setAvailable(data.ready);
+        }
+      } catch { /* The status poll reports network failures separately. */ }
+    }
+    void check();
+    const timer=setInterval(check,10000);
+    return()=>{controller.abort();clearInterval(timer);};
+  },[]);
+  return available===false ? <p className="notice notice-warn" role="status">The judge daemon is temporarily unavailable. The submitted code is saved; JudgeBox will retry. Ask the administrator to check the judge container if this persists.</p> : null;
+}
 function ExistingSubmission({ id }) {
   const { status, result, error, loading, polling, retry } = useSubmissionPolling(id);
   const terminal = ["COMPLETED", "FAILED"].includes(status?.status);
   return <main className="page-main result-page">
     <Link className="back-link" to="/history">← Submission history</Link>
-    <header className="submission-heading"><div><p className="eyebrow">Submission receipt</p><h1>{terminal ? "Evaluation finished" : "Your code is with the judge."}</h1><p className="lead">The lifecycle and final verdict are reported separately.</p></div><code className="submission-id">{id}</code></header>
+    <header className="submission-heading"><div><p className="eyebrow">Submission receipt</p><h1>{terminal ? "Evaluation finished" : "Your code is with the judge."}</h1><p className="lead">{terminal ? "Review the verdict, measured resources and test evidence below." : "Processing the submitted C++ program against the problem's test cases."}</p></div><code className="submission-id">{id}</code></header>
     {loading && !status && <LoadingState label="Checking submission status…" />}
     {status && <SubmissionStatus status={status.status} polling={polling} />}
     {error && <div className="notice notice-error" role="alert">{error} {!polling && <button className="button button-secondary" onClick={retry}>Check again</button>}</div>}
     {error?.includes("session expired") && <Link to="/login">Sign in</Link>}
+    {status && !terminal && <JudgeAvailability/>}
     {status && !terminal && <p className="muted progress-copy">{polling ? "Your submission is still being evaluated. This page checks for updates automatically." : "Automatic checks have stopped. Check again to refresh the status."}</p>}
     {terminal && result && <EvaluationResult result={result} />}
     {terminal && !result && !error && <LoadingState label="Loading final result…" />}

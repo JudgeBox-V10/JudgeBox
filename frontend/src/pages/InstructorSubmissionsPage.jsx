@@ -5,10 +5,10 @@ import { instructorApi } from "../api/instructor.js";
 import LoadingState from "../components/LoadingState.jsx";
 import ErrorState from "../components/ErrorState.jsx";
 import EmptyState from "../components/EmptyState.jsx";
+import EvaluationResult from "../components/EvaluationResult.jsx";
 
 const verdicts = {AC:"Accepted",WA:"Wrong answer",CE:"Compilation error",TLE:"Time limit exceeded",RE:"Runtime error",IE:"Internal error"};
 const date = value => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value).toLocaleString() : "—";
-const metric = (value, unit) => value == null ? "—" : `${value} ${unit}`;
 
 function Verdict({ submission }) {
   return <span className={`verdict-pill verdict-${String(submission.verdict || "pending").toLowerCase()}`}>{verdicts[submission.verdict] || submission.status}</span>;
@@ -16,7 +16,7 @@ function Verdict({ submission }) {
 
 function ReviewList() {
   const [problems, setProblems] = useState([]);
-  const [filters, setFilters] = useState({ problemId:"", verdict:"", status:"", page:1 });
+  const [filters, setFilters] = useState({ problemId:"", verdict:"", status:"", student:"", page:1 });
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [problemError, setProblemError] = useState("");
@@ -37,6 +37,7 @@ function ReviewList() {
   return <main className="page-main">
     <header className="hero-row"><div><p className="eyebrow">Instructor workspace</p><h1>Submission review</h1><p className="lead">Inspect the code and automated evaluation of submissions to your problems.</p></div><button className="button button-secondary" disabled={loading} onClick={() => setRefresh(v=>v+1)}>Refresh submissions</button></header>
     <section className="catalogue"><div className="review-filters">
+      <label className="field-group"><span className="field-label">Student name</span><input type="search" value={filters.student} placeholder="Search students" maxLength={80} onChange={e=>filter("student",e.target.value)}/></label>
       <label className="field-group"><span className="field-label">Problem</span><select value={filters.problemId} onChange={e=>filter("problemId",e.target.value)}><option value="">All problems</option>{problems.map(p=><option value={p.id} key={p.id}>{p.title}</option>)}</select></label>
       <label className="field-group"><span className="field-label">Verdict</span><select value={filters.verdict} onChange={e=>filter("verdict",e.target.value)}><option value="">All verdicts</option>{Object.entries(verdicts).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
       <label className="field-group"><span className="field-label">Status</span><select value={filters.status} onChange={e=>filter("status",e.target.value)}><option value="">All statuses</option>{["QUEUED","COMPILING","RUNNING","COMPLETED","FAILED"].map(s=><option key={s}>{s}</option>)}</select></label>
@@ -62,10 +63,9 @@ function ReviewDetail({ id }) {
   return <main className="page-main"><Link to="/instructor/submissions" className="back-link">← Submission review</Link>
     {loading ? <LoadingState label="Loading submission…" /> : error || !data ? <ErrorState title="Submission unavailable" message={error||"Submission not found."} onRetry={()=>setRefresh(v=>v+1)}/> : <>
       <header className="hero-row"><div><p className="eyebrow">Evaluation review</p><h1>{data.problemTitle}</h1><p className="lead">{data.studentName} · {date(data.submittedAt)}</p><Verdict submission={data}/></div><button className="button button-secondary" onClick={()=>setRefresh(v=>v+1)}>Refresh result</button></header>
-      <div className="history-summary"><div><span>Tests passed</span><strong>{data.summary.passedTests}/{data.summary.totalTests}</strong></div><div><span>Maximum execution time</span><strong>{metric(data.summary.maxExecutionTimeMs,"ms")}</strong></div><div><span>Maximum memory</span><strong>{metric(data.summary.maxMemoryBytes,"bytes")}</strong></div></div>
-      {data.status!=="COMPLETED" && data.status!=="FAILED" && <p className="notice notice-warn">Evaluation is not finished yet. Refresh to check again.</p>}
+      {data.status==="COMPLETED"||data.status==="FAILED" ? <EvaluationResult result={{pending:false,submission:data,summary:data.summary,testResults:data.testResults}} instructor/> : <p className="notice notice-warn">Evaluation is not finished yet. Refresh to check again.</p>}
       <section className="history-results"><h2>Submitted source code</h2><pre><code>{data.sourceCode}</code></pre></section>
-      <section className="history-results"><h2>Evaluation results</h2>{data.testResults.length ? <div className="history-table-wrap"><table><thead><tr><th>Test</th><th>Visibility</th><th>Verdict</th><th>Time</th><th>Memory</th></tr></thead><tbody>{data.testResults.map((t,i)=><tr key={`${t.test}-${i}`}><td>{t.test}</td><td>{t.hidden?"Hidden":"Public"}</td><td>{verdicts[t.verdict]||t.verdict}</td><td>{metric(t.executionTimeMs,"ms")}</td><td>{metric(t.memoryBytes,"bytes")}</td></tr>)}</tbody></table></div> : <p className="muted">No per-test results are available yet.</p>}</section>
+
     </>}
   </main>;
 }

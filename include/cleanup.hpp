@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <sys/types.h>
+#include <sys/resource.h>
 #include <vector>
 
 enum class ReapMode {
@@ -31,6 +32,7 @@ struct ManagedChild {
     std::mutex mutex;
     bool status_collected = false;
     std::optional<int> raw_wait_status;
+    std::optional<struct rusage> usage;
 };
 
 struct ReapResult {
@@ -39,7 +41,7 @@ struct ReapResult {
     int error_number = 0;
 };
 
-// Reaps only child.pid. It never uses waitpid(-1, ...).
+// Reaps only child.pid with wait4 (waitpid semantics plus per-child resource usage).
 ReapResult reap_child(ManagedChild& child, ReapMode mode);
 
 struct DescriptorError {

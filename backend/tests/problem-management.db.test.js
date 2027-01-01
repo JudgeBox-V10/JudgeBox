@@ -23,7 +23,7 @@ test('TECH-46 migration upgrades existing data, persists problems and samples, a
   let created = false;
   try {
     const migrationNames = (await fs.readdir(migrationsDirectory)).filter((name) => name.endsWith('.sql')).sort();
-    assert.equal(migrationNames.length, 9);
+    assert.equal(migrationNames.length, 10);
     for (const name of migrationNames.slice(0, 6)) {
       await fs.copyFile(path.join(migrationsDirectory, name), path.join(oldMigrationsDirectory, name));
     }
@@ -43,7 +43,7 @@ test('TECH-46 migration upgrades existing data, persists problems and samples, a
       "INSERT INTO submissions (user_id, problem_id, source_code) VALUES ($1, $2, 'int main(){}') RETURNING id, problem_id",
       [student.id, legacyProblemBefore.id]);
 
-    assert.equal(await applyMigrations(pool), 3, 'migrations 007–009 upgrade the existing schema');
+    assert.equal(await applyMigrations(pool), 4, 'migrations 007–010 upgrade the existing schema');
     assert.equal(await applyMigrations(pool), 0, 'all applied migrations are idempotently skipped');
     const { rows: [legacyProblemAfter] } = await pool.query(
       "SELECT id, status, difficulty, creator_id FROM problems WHERE slug = 'addition'");

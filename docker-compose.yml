@@ -55,9 +55,14 @@ services:
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
+    # Bound all worker/compiler/submission descendants in the judge container.
+    pids_limit: 128
+    mem_limit: 768m
     security_opt:
       - no-new-privileges:true
-    networks: [judgebox]
+    # Backend communication is through the shared Unix socket, not TCP.
+    # The daemon and submitted programs have no access to the Compose network.
+    network_mode: none
 
   backend:
     build:

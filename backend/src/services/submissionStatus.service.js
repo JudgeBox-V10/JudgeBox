@@ -24,6 +24,14 @@ function createSubmissionStatusService({ submissionRepository, resultRepository 
         verdict: item.verdict,
         executionTimeMs: Number.isSafeInteger(item.executionTimeMs) && item.executionTimeMs >= 0 ? item.executionTimeMs : null,
         memoryBytes: Number.isSafeInteger(item.memoryBytes) && item.memoryBytes >= 0 ? item.memoryBytes : null,
+        ...(Object.hasOwn(item,"cpuTimeMs") ? {cpuTimeMs:item.cpuTimeMs,exitCode:item.exitCode,terminationSignal:item.terminationSignal} : {}),
+        ...(item.feedback ? {feedback:{
+          input:item.feedback.input,expected:item.feedback.expected,actual:item.feedback.actual,
+          inputTruncated:item.feedback.inputTruncated===true,
+          expectedTruncated:item.feedback.expectedTruncated===true,
+          actualTruncated:item.feedback.actualTruncated===true,
+        }} : {}),
+        ...(item.compilationFeedback ? {compilationFeedback:item.compilationFeedback} : {}),
       }));
       return { pending: false,
         submission: { id: submission.id, status: submission.status, verdict: submission.verdict, completedAt: submission.completed_at },

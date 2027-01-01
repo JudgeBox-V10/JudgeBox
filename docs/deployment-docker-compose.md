@@ -172,3 +172,6 @@ docker compose up -d --build
 ```
 
 To permanently delete the database and socket volumes, run `docker compose down -v`. **This deletes persistent database data and cannot be undone.**
+
+For the five-verdict smoke test, evaluation feedback details, and remaining D1
+acceptance checks, see [Evaluation and D1 verification](evaluation-verification.md).

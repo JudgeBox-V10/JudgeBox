@@ -61,7 +61,7 @@ test('TECH-37 PostgreSQL-backed test-case API authorization, validation, lifecyc
     await admin.query(`CREATE SCHEMA ${schema}`);
     schemaCreated = true;
     pool = createPool(process.env.TEST_DATABASE_URL, { options: `-c search_path=${schema}` });
-    assert.equal(await applyMigrations(pool), 9);
+    assert.equal(await applyMigrations(pool), 10);
 
     await seedDevelopment(pool, {
       NODE_ENV: 'development',

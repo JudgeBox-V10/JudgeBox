@@ -18,7 +18,7 @@ test('TECH-42 analytics aggregate isolated PostgreSQL fixtures without double-co
     await admin.query(`CREATE SCHEMA ${schema}`);
     created = true;
     pool = createPool(process.env.TEST_DATABASE_URL, { options: `-c search_path=${schema}` });
-    assert.equal(await applyMigrations(pool), 9);
+    assert.equal(await applyMigrations(pool), 10);
     const { rows: [instructor] } = await pool.query("INSERT INTO users(name,email,password_hash,role) VALUES ('Instructor','instructor@analytics.test','fixture','instructor') RETURNING id");
     const { rows: [otherInstructor] } = await pool.query("INSERT INTO users(name,email,password_hash,role) VALUES ('Other Instructor','other-instructor@analytics.test','fixture','instructor') RETURNING id");
     const service = createAnalyticsService(createAnalyticsRepository(pool));

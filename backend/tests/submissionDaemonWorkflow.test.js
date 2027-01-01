@@ -86,6 +86,12 @@ test("authenticated PostgreSQL submission workflow against the real daemon", {
       assert.equal(result.testResults.length, 1);
       assert.deepEqual(detail.testResults, result.testResults);
       assert.ok(!/expectedOutput|actualOutput|runtimeDiagnostics|compilerDiagnostics/.test(JSON.stringify(result)));
+      assert.equal(result.testResults[0].feedback.input, "2 3\n");
+      assert.equal(result.testResults[0].feedback.expected, "5\n");
+      assert.equal(result.testResults[0].feedback.actual, "5\n");
+      assert.ok(result.testResults[0].memoryBytes > 0);
+      assert.ok(Number.isInteger(result.testResults[0].cpuTimeMs));
+      assert.equal(JSON.stringify(result).includes("7 8"), false);
       const { rows } = await pool.query("SELECT verdict FROM evaluation_results WHERE submission_id = $1 ORDER BY verdict", [id]);
       assert.deepEqual(rows.map(row => row.verdict), ["AC", verdict]);
     }
