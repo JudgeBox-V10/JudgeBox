@@ -174,3 +174,27 @@ input[type=checkbox]{accent-color:var(--green)}
 .review-table thead th{background:#f3f6f8;font-size:.75rem;color:var(--muted)}
 .review-table tbody th{font-weight:650}
 @media(max-width:600px){.review-filters{grid-template-columns:1fr}.demo-banner{align-items:flex-start;flex-direction:column}.access-panel{padding-top:22px}}
+
+/* Real evaluation evidence, shared across the receipt, history and instructor. */
+.evaluation-card { margin-block: 1rem; border-top: 4px solid var(--muted, #65758b); }
+.evaluation-ac { border-top-color: #16a34a; }
+.evaluation-wa, .evaluation-ce, .evaluation-re, .evaluation-tle, .evaluation-ie { border-top-color: #dc2626; }
+.test-pass-progress { height: .55rem; overflow: hidden; border-radius: 999px; background: #dbe3ed; margin: 1rem 0; }
+.test-pass-progress > span { height: 100%; display: block; background: #16a34a; }
+.hidden-results { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; font-size: .9rem; margin-bottom: 1rem; }
+.evaluation-tests { display: grid; gap: .65rem; margin-top: .9rem; }
+.evaluation-test { padding: 0; border: 1px solid var(--border, #dbe3ed); border-radius: .7rem; overflow: hidden; }
+.evaluation-test > summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .85rem 1rem; }
+.evaluation-test > summary small { display: block; margin-top: .2rem; color: var(--muted, #62738b); }
+.evaluation-test[open] > summary { border-bottom: 1px solid var(--border, #dbe3ed); }
+.test-metrics { display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; padding: .85rem 1rem; font-size: .8rem; }
+.test-metrics strong { display: block; margin-top: .25rem; font-size: .9rem; }
+.evaluation-output-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .65rem; padding: 0 1rem 1rem; }
+.evaluation-output h4 { margin: .25rem 0 .5rem; font-size: .85rem; }
+.evaluation-output pre, .evaluation-compiler pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 13rem; padding: .75rem; border: 1px solid var(--border, #dbe3ed); border-radius: .5rem; background: #111a2c; color: #f0f5fc; font-size: .8rem; }
+.evaluation-output small { color: var(--muted, #62738b); font-size: .75rem; }
+.evaluation-compiler { margin-top: 1rem; }
+.evaluation-test > p { padding: 0 1rem .75rem; }
+.review-filters { grid-template-columns: repeat(4, minmax(0,1fr)); }
+@media(max-width: 800px) { .evaluation-output-grid { grid-template-columns: 1fr; } .review-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width: 500px) { .review-filters { grid-template-columns: 1fr; } }

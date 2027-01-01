@@ -3,6 +3,7 @@
 
 #include <vector>
 #include <memory>
+#include <functional>
 #include "cleanup.hpp"
 #include "worker_ipc.hpp"
 #include "types.hpp"
@@ -55,7 +56,9 @@ namespace judgebox {
         );
 
         // Nonblocking result reception; dispatcher owns assignment state.
-        IPCStatus receiveResult(int workerId, EvaluationResult& result, std::string& errorMessage);
+        using ProgressHandler = std::function<bool(const std::string&, JobStatus, std::string&)>;
+        IPCStatus receiveResult(int workerId, EvaluationResult& result, std::string& errorMessage,
+                                const ProgressHandler& onProgress = {});
 
         // Finish active controlled jobs, drain results, then reap workers.
         // On deadline retain live workers so the caller can retry safely.

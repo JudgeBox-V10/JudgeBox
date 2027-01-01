@@ -45,8 +45,8 @@ it("lets a teacher open a password-free guest workspace and then switch to instr
   fireEvent.click(within(nav).getByRole("link",{name:"Submission review"}));
   fireEvent.click(await screen.findByRole("link",{name:/Review code/}));
   expect(await screen.findByText("int main() { return 0; }")).toBeTruthy();
-  expect(screen.getByText("5/5")).toBeTruthy();
-  expect(screen.getByText("Hidden")).toBeTruthy();
+  expect(screen.getByText("5 / 5")).toBeTruthy();
+  expect(screen.getByText("Hidden test 2")).toBeTruthy();
   fireEvent.click(within(nav).getByRole("link",{name:"Problem management"}));
   fireEvent.click(await screen.findByRole("button",{name:"Load starter problems"}));
   await waitFor(()=>expect(fetchMock.mock.calls.some(([url,opts])=>url.endsWith("/starter-problems")&&opts.method==="POST")).toBe(true));

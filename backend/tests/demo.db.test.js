@@ -12,6 +12,8 @@ const createProblemsRouter = require('../src/routes/problems.routes');
 const createInstructorRouter = require('../src/routes/instructor.routes');
 const { createTestCaseRouter } = require('../src/routes/testcase.routes');
 const { createSubmissionRepository } = require('../src/repositories/submission.repository');
+const { createSubmissionStatusService } = require('../src/services/submissionStatus.service');
+const { createResultRepository } = require('../src/repositories/result.repository');
 
 test('demo mode is opt-in and requires loopback frontend and browser origin', () => {
   const local = { JUDGEBOX_DEMO_MODE:'true', FRONTEND_BIND_ADDRESS:'127.0.0.1', CORS_ORIGIN:'http://localhost:8080' };
@@ -36,7 +38,7 @@ test('demo roles, starter pack, submission review and classroom isolation on Pos
     await admin.query('CREATE SCHEMA ' + schema);
     created = true;
     pool = createPool(process.env.TEST_DATABASE_URL, { options: '-c search_path=' + schema });
-    assert.equal(await applyMigrations(pool), 9);
+    assert.equal(await applyMigrations(pool), 10);
     const secret = randomUUID();
     const auth = requireAuth(pool, secret);
     const app = express();
@@ -89,7 +91,7 @@ test('demo roles, starter pack, submission review and classroom isolation on Pos
     assert.equal((await repo.getTrustedTestCases(submission.id)).length,5);
     // A persisted evaluation fixture exercises the review API without pretending to run the daemon.
     await pool.query("UPDATE submissions SET status='COMPLETED',verdict='AC',passed_test_count=5,failed_test_count=0,completed_at=NOW() WHERE id=$1",[submission.id]);
-    await pool.query("INSERT INTO evaluation_results (submission_id,test_case_id,problem_id,verdict,execution_time_ms,memory_bytes,actual_output) SELECT submission_id,test_case_id,problem_id,'AC',2,1024,expected_output FROM submission_test_cases WHERE submission_id=$1",[submission.id]);
+    await pool.query("INSERT INTO evaluation_results (submission_id,test_case_id,problem_id,verdict,execution_time_ms,memory_bytes,actual_output,cpu_time_ms,stdout_preview_truncated) SELECT submission_id,test_case_id,problem_id,'AC',2,1024,expected_output,1,FALSE FROM submission_test_cases WHERE submission_id=$1",[submission.id]);
     const list = (await teacher.get('/api/instructor/submissions?verdict=AC').expect(200)).body;
     assert.equal(list.pagination.total,1);
     assert.equal(list.submissions[0].studentName,g.name);
@@ -98,6 +100,15 @@ test('demo roles, starter pack, submission review and classroom isolation on Pos
     assert.equal(detail.summary.passedTests,5);
     assert.equal(detail.testResults.filter(t=>t.hidden).length,4);
     assert.ok(detail.testResults.every(t=>!('actual_output' in t)&&!('input' in t)));
+    assert.equal(detail.testResults.find(t=>t.test===2).feedback.actual,'30\n');
+    assert.equal(detail.testResults.find(t=>t.test===2).cpuTimeMs,1);
+    const publicResult = await createSubmissionStatusService({submissionRepository:repo,resultRepository:createResultRepository(pool)}).getResult(submission.id,g.id);
+    assert.equal(publicResult.testResults.length,1);
+    assert.equal(publicResult.testResults[0].feedback.actual,'5\n');
+    assert.equal(publicResult.testResults[0].feedback.expected,'5\n');
+    assert.ok(!JSON.stringify(publicResult).includes('30\n'));
+    assert.equal((await teacher.get('/api/instructor/submissions?student='+encodeURIComponent(g.name)).expect(200)).body.pagination.total,1);
+    assert.equal((await teacher.get('/api/instructor/submissions?student=not-matching').expect(200)).body.pagination.total,0);
     await regular.get('/api/instructor/submissions/'+submission.id).expect(404);
     assert.equal((await regular.get('/api/instructor/submissions').expect(200)).body.pagination.total,0);
     await guest.get('/api/instructor/submissions/'+submission.id).expect(403);

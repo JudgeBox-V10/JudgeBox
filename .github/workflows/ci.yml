@@ -63,6 +63,17 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
+      - name: Verify full Docker classroom demo against real judge
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker compose logs --tail=80 judge backend migrate || true
+            docker compose down -v || true
+          }
+          trap cleanup EXIT
+          JUDGEBOX_DEMO_MODE=true docker compose up -d
+          node scripts/demo-smoke.js
+
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci

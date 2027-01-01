@@ -30,13 +30,15 @@ ReapResult reap_child(ManagedChild& child, ReapMode mode) {
     const int options = mode == ReapMode::NonBlocking ? WNOHANG : 0;
 
     pid_t result;
+    struct rusage usage {};
     do {
-        result = waitpid(child.pid, &status, options);
+        result = wait4(child.pid, &status, options, &usage);
     } while (result == -1 && errno == EINTR);
 
     if (result == child.pid) {
         child.status_collected = true;
         child.raw_wait_status = status;
+        child.usage = usage;
         return {ReapStatus::Reaped, status, 0};
     }
 
