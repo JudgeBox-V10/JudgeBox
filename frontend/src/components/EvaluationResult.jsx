@@ -20,9 +20,9 @@ export default function EvaluationResult({ result }) {
     <div className="section-heading"><div><p className="eyebrow">FINAL EVALUATION</p><h2 id="result-heading">Result</h2></div>{verdict && <span className={`verdict-pill verdict-${verdict.toLowerCase()}`} aria-label={`Verdict ${verdict}`}>{verdict}</span>}</div>
     {details ? <><h3 className="result-title">{details[0]}</h3><p className="muted">{details[1]}</p></> : <p className="muted">The backend has not returned a final verdict.</p>}
     {summary && <div className="metrics-grid">
-      <div className="metric"><span>Public tests passed</span><strong>{summary.passedTests ?? "Unavailable"} / {summary.totalTests ?? "Unavailable"}</strong></div>
-      <div className="metric"><span>Maximum execution time</span><strong>{measure(summary.maxExecutionTimeMs, "ms")}</strong></div>
-      <div className="metric"><span>Maximum memory</span><strong>{summary.maxMemoryBytes == null ? "Unavailable" : `${(summary.maxMemoryBytes / 1024).toFixed(1)} KB`}</strong></div>
+      <div className="metric"><span>Tests passed (aggregate)</span><strong>{summary.passedTests ?? "Unavailable"} / {summary.totalTests ?? "Unavailable"}</strong></div>
+      <div className="metric"><span>Max public execution time</span><strong>{measure(summary.maxExecutionTimeMs, "ms")}</strong></div>
+      <div className="metric"><span>Max public memory</span><strong>{summary.maxMemoryBytes == null ? "Unavailable" : `${(summary.maxMemoryBytes / 1024).toFixed(1)} KiB`}</strong></div>
     </div>}
     {Array.isArray(result.testResults) && result.testResults.length > 0 && <div className="public-tests"><h3>Test summary</h3><ul>{result.testResults.map((item, index) => <li key={`${item.test ?? index}-${index}`}><span>Visible test {item.test ?? index + 1}</span><strong>{item.verdict}</strong><span>{measure(item.executionTimeMs, "ms")}</span></li>)}</ul><p className="privacy-note">Private test inputs and expected outputs are never shown.</p></div>}
   </section>;

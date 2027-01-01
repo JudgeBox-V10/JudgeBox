@@ -27,7 +27,7 @@ export default function RegisterPage() {
   }
 
   return <main className="auth-page"><section className="auth-panel">
-    <Link className="brand" to="/"><span className="brand-mark" aria-hidden="true">J</span>JudgeBox</Link>
+    <Link className="brand" to="/"><span className="brand-mark" aria-hidden="true">J<span>.</span></span>JudgeBox</Link>
     <p className="eyebrow">CREATE YOUR ACCOUNT</p><h1>Start with a solution.</h1><p className="muted">A student account gives you a place to submit C++ code and review results.</p>
     <form className="auth-form" onSubmit={submit}>
       <label className="field-group" htmlFor="register-name"><span className="field-label">Full name</span><input id="register-name" autoComplete="name" maxLength={80} value={name} onChange={(event) => setName(event.target.value)} required /></label>
@@ -38,5 +38,5 @@ export default function RegisterPage() {
       <button className="button button-primary button-wide" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button>
     </form>
     <p className="auth-switch">Already have an account? <Link to="/login">Sign in</Link></p>
-  </section><aside className="auth-aside"><div className="aside-orbit" aria-hidden="true"><span>01</span><span>02</span><span>03</span></div><p className="eyebrow">BUILT FOR LEARNING</p><h2>Make each run count.</h2><p>JudgeBox keeps private tests on the server and returns only the public evaluation summary.</p></aside></main>;
+  </section><aside className="auth-aside"><p className="eyebrow">C++ programming workspace</p><h2>Write code. Get a verdict.</h2><p>JudgeBox connects programming practice with automated evaluation and classroom tools.</p><ul className="auth-feature-list"><li>Practice with published programming problems</li><li>Track submissions and public test results</li><li>Manage problems and analytics as an instructor</li></ul><div className="auth-demo"><p className="demo-label">solution.cpp · C++17</p><pre>{'int main() {\n    // Your next solution.\n    return 0;\n}'}</pre></div></aside></main>;
 }

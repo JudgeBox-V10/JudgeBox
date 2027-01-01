@@ -28,6 +28,15 @@ export function AuthProvider({ children }) {
     return () => controller.abort();
   }, [refresh]);
 
+  useEffect(() => {
+    function expire() {
+      setUser(null);
+      setSessionError("Your session expired. Sign in again to continue.");
+    }
+    window.addEventListener("judgebox:session-expired", expire);
+    return () => window.removeEventListener("judgebox:session-expired", expire);
+  }, []);
+
   const login = useCallback(async (credentials, { signal } = {}) => {
     const data = await authApi.login(credentials, { signal });
     setUser(data.user);
