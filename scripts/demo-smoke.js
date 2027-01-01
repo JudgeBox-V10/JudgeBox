@@ -47,7 +47,7 @@ async function main() {
     ['AC', '#include <iostream>\nint main(){int a,b;std::cin>>a>>b;std::cout<<a+b<<"\\n";}',5],
     ['WA', '#include <iostream>\nint main(){std::cout<<5<<"\\n";}',1],
     ['CE', 'int main(){ this_is_not_valid_cpp; }',0],
-    ['RE', 'int main(){return 1;}',0],
+    ['RE', '#include <iostream>\nint main(){std::cerr<<"runtime demo error\\n";return 1;}',0],
     ['TLE','int main(){volatile unsigned i=0;for(;;)++i;}',0],
   ];
   for(const [verdict,sourceCode,passed] of solutions){
@@ -62,6 +62,7 @@ async function main() {
     }while(Date.now()<deadline);
     assert.equal(status.verdict,verdict,`${id}: final verdict`);
     const {result}=await student(`/api/submissions/${id}/result`);
+    assert.equal(result.submission.sourceCode,sourceCode,'Receipt includes exact submitted source');
     assert.equal(result.summary.passedTests,passed);
     assert.equal(result.summary.totalTests,5);
     assert.equal(result.testResults.length,1,'Only public sample for student');
@@ -77,7 +78,11 @@ async function main() {
       assert.ok(Number.isInteger(result.testResults[0].cpuTimeMs),'Measured CPU time');
       assert.equal(review.testResults[1].feedback.actual,verdict==='AC'?'30\n':'5\n');
     }
-    if(verdict==='CE') assert.ok(result.testResults[0].compilationFeedback);
+    if(verdict==='CE') {
+      assert.ok(result.testResults[0].compilationFeedback);
+      assert.match(result.compilationFeedback,/Line 1:\d+:/);
+    }
+    if(verdict==='RE') assert.equal(result.testResults[0].runtimeFeedback,'runtime demo error\n');
     console.log(`PASS ${verdict}: ${passed}/5; student and instructor agree`);
   }
   console.log('All five real verdicts and owner-only evaluation feedback passed.');

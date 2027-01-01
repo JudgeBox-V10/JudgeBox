@@ -31,3 +31,35 @@ it("shows sanitized compiler feedback rather than fake execution results", () =>
   expect(screen.getByText("Line 2: expected semicolon")).toBeTruthy();
   expect(screen.getByText("Not executed")).toBeTruthy();
 });
+
+it("shows the exact submitted code and highlights a real compiler line on the receipt", () => {
+  render(<EvaluationResult result={{pending:false,submission:{verdict:"CE",sourceCode:"int main() {\n  missing_name;\n}"},compilationFeedback:"Line 2:3: missing_name was not declared",summary:{totalTests:5,passedTests:0},testResults:[]}}/>);
+  expect(screen.getByRole("heading",{name:"Submitted source code"})).toBeTruthy();
+  const line = screen.getByText("missing_name;").closest("[data-line]");
+  expect(line.dataset.line).toBe("2");
+  expect(line.classList.contains("source-line-error")).toBe(true);
+  expect(screen.getByRole("button",{name:"Line 2:3: missing_name was not declared"})).toBeTruthy();
+  expect(screen.getByText("No tests executed.")).toBeTruthy();
+});
+
+it("opens the first accepted case and failed cases by default and shows public stderr", () => {
+  render(<EvaluationResult result={{pending:false,submission:{verdict:"RE",sourceCode:"int main(){}"},summary:{totalTests:3,passedTests:1},testResults:[
+    {test:1,verdict:"AC",feedback:{input:"2 3",expected:"5",actual:"5"}},
+    {test:2,verdict:"RE",terminationSignal:11,runtimeFeedback:"invalid index",feedback:{input:"1 0",expected:"1",actual:""}}
+  ]}}/>);
+  expect(screen.getByText("Visible test 1").closest("details").open).toBe(true);
+  expect(screen.getByText("Visible test 2").closest("details").open).toBe(true);
+  expect(screen.getByText("SIGSEGV (invalid memory access)")).toBeTruthy();
+  expect(screen.getByText("invalid index")).toBeTruthy();
+  expect(screen.getByText(/runtime source line is not recorded/)).toBeTruthy();
+});
+
+it("allows jumping to a compiler error beyond the first page of submitted source", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  const sourceCode = Array.from({length:205},(_,i)=>`line_${i+1}`).join("\n");
+  render(<EvaluationResult result={{pending:false,submission:{verdict:"CE",sourceCode},compilationFeedback:"Line 1:1: first error\nLine 204:1: later error",testResults:[]}}/>);
+  expect(screen.queryByText("line_204")).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Line 204:1: later error"}));
+  expect(screen.getByText("line_204").closest("[data-line]").classList.contains("source-line-selected")).toBe(true);
+  expect(screen.getByText("Page 2/2")).toBeTruthy();
+});
