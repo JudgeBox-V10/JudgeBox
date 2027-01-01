@@ -1,0 +1,5 @@
+.mobile-instructor-nav{display:none}
+.mobile-instructor-nav a{display:inline-flex;min-height:42px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:#edf4ef;color:#17634f;text-decoration:none;font-size:.83rem;font-weight:700}
+.mobile-instructor-nav a.active{border-color:#b9d8c7;background:#e2f0e7;color:var(--green)}
+.mobile-instructor-nav a:focus-visible{outline:3px solid #b9e3d0;outline-offset:2px}
+@media(max-width:760px){.mobile-instructor-nav{display:flex;align-items:center}}
