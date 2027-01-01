@@ -4,6 +4,7 @@ const cors = require("cors");
 const cookieParser = require("cookie-parser");
 
 const env = require("./config/env");
+require("./config/deployment").validateProductionConfig();
 const routes = require("./routes");
 const { createAuthRouter, requireAuth, requireRole } = require("./auth");
 const { getPool } = require("./config/database");
@@ -12,7 +13,7 @@ const errorMiddleware = require("./middleware/error.middleware");
 
 const app = express();
 app.disable('x-powered-by');
-// Enable only when the backend is private behind the single trusted frontend proxy.
+// Compose publishes only Nginx, which overwrites forwarded client IPs.
 if (process.env.TRUST_FRONTEND_PROXY === '1') app.set('trust proxy', 1);
 
 // CORS configuration

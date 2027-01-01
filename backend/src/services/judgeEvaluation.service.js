@@ -71,6 +71,11 @@ function createEvaluationService(client) {
         index: item.index, verdict: item.verdict, durationMs: item.execution_duration_ms, cpuTimeMs: item.cpu_time_ms,
         peakMemoryBytes: item.peak_memory_bytes, exitCode: item.exit_code, terminationSignal: item.termination_signal,
         wallTimeExceeded: item.wall_time_exceeded, cpuTimeExceeded: item.cpu_time_exceeded,
+        // Optional on older protocol-v1 daemons. Never mistake missing output for empty stdout.
+        stdout: typeof item.actual_output === "string" ? item.actual_output : null,
+        stderr: typeof item.runtime_diagnostics === "string" ? item.runtime_diagnostics : null,
+        stdoutTruncated: typeof item.stdout_truncated === "boolean" ? item.stdout_truncated : null,
+        stderrTruncated: typeof item.stderr_truncated === "boolean" ? item.stderr_truncated : null,
       })),
       workerId: result.worker_id, totalTimeMs: result.total_time_ms,
     };

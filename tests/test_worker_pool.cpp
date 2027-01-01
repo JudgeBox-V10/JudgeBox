@@ -10,6 +10,7 @@
 #include <iostream>
 #include <map>
 #include <set>
+#include <map>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -34,6 +35,7 @@ struct Harness {
     JobQueue queue;
     std::map<std::string,EvaluationResult> results;
     std::string error;
+    std::map<std::string,std::vector<JobStatus>> progress;
     explicit Harness(JudgeConfig cfg):config(std::move(cfg)),queue(config) {}
     void start(){require(pool.start(config,error),"start pool: "+error);}
     Job job(const fs::path& p,std::string expected,std::string input={}){
@@ -51,7 +53,9 @@ struct Harness {
     }
     void collect(){
         for(const auto& w:pool.getWorkers()){
-            EvaluationResult r;auto status=pool.receiveResult(w.id,r,error);
+            EvaluationResult r;auto status=pool.receiveResult(w.id,r,error,[&](const std::string& id,JobStatus stage,std::string&){
+                progress[id].push_back(stage);return true;
+            });
             if(status==IPCStatus::WOULD_BLOCK)continue;
             require(status==IPCStatus::SUCCESS,"receive worker result: "+error);
             auto* record=pool.findWorker(w.id);
@@ -149,6 +153,11 @@ int main(){
     require(multiResult.testCaseResults.size()==4,"one result per test case");
     require(multiResult.testCaseResults[0].verdict==Verdict::AC,"first case accepted");
     require(multiResult.testCaseResults[1].verdict==Verdict::WA,"second case wrong answer");
+    require(multiResult.testCaseResults[0].execution.stdoutData=="2" &&
+            multiResult.testCaseResults[1].execution.stdoutData=="4","each case retains its own measured output");
+    require(multiResult.testCaseResults[1].execution.cpuTimeMs.has_value() &&
+            multiResult.testCaseResults[1].execution.peakMemoryBytes.value_or(0)>0,"real per-case resource usage");
+    require(multi.progress.at(createdMulti->id)==std::vector<JobStatus>{JobStatus::COMPILING,JobStatus::RUNNING},"real ordered worker progress");
     require(multiResult.testCaseResults[2].verdict==Verdict::TLE&&multiResult.testCaseResults[2].execution.wallTimeExceeded,"third case wall-clock timeout");
     require(multiResult.testCaseResults[3].verdict==Verdict::RE,"fourth case runtime error");
     require(multiResult.testCaseResults[3].execution.terminationSignal==SIGSEGV,"fourth case records SIGSEGV");
@@ -182,6 +191,8 @@ int main(){
     auto huge=h.job(big,std::string(200000,'x'),std::string(150000,'i'));
     h.add(huge);h.until(11);
     require(h.results.at(huge.id).verdict==Verdict::AC&&h.results.at(huge.id).execution.stdoutData.size()==200000,"large framed job/result");
+    require(h.results.at(huge.id).testCaseResults[0].execution.stdoutData.size()==4096 &&
+            h.results.at(huge.id).testCaseResults[0].execution.stdoutTruncated,"output preview bounded without changing accepted verdict");
     // Preserve binary and optional values exactly.
     Job round=huge;round.input=std::string("a\0b",3);round.expectedOutput="";round.compileTimeoutMs=1234;round.testCases={{"in","out"}};
     std::string payload;Job decoded;

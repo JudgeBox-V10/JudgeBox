@@ -16,3 +16,18 @@ describe("safe evaluation result rendering", () => {
     expect(screen.queryByText(/secret|\/srv\/private/)).toBeNull();
   });
 });
+
+it("shows actual public output, hidden pass count and real measurements", () => {
+  render(<EvaluationResult result={{pending:false,submission:{verdict:"WA"},summary:{totalTests:5,passedTests:3,maxExecutionTimeMs:21,maxMemoryBytes:4096},testResults:[{test:1,verdict:"WA",executionTimeMs:21,cpuTimeMs:2,memoryBytes:4096,feedback:{input:"2 3",expected:"5",actual:"6"}}]}}/>);
+  expect(screen.getByText("3 / 5")).toBeTruthy();
+  expect(screen.getByText("3/4 passed")).toBeTruthy();
+  expect(screen.getByText("Your output")).toBeTruthy();
+  expect(screen.getByText("6")).toBeTruthy();
+  expect(screen.getByText("2 ms")).toBeTruthy();
+});
+
+it("shows sanitized compiler feedback rather than fake execution results", () => {
+  render(<EvaluationResult result={{pending:false,submission:{verdict:"CE"},summary:{totalTests:1,passedTests:0},testResults:[{test:1,verdict:"CE",compilationFeedback:"Line 2: expected semicolon"}]}}/>);
+  expect(screen.getByText("Line 2: expected semicolon")).toBeTruthy();
+  expect(screen.getByText("Not executed")).toBeTruthy();
+});

@@ -267,6 +267,12 @@ std::string resultResponse(const Request& r,const EvaluationResult& v){
         return errorResponse({"INTERNAL_ERROR","Result identifier does not match request.",r.requestId,r.submissionId});
     if((v.status!=JobStatus::COMPLETED&&v.status!=JobStatus::FAILED)||v.verdict==Verdict::PENDING)
         return errorResponse({"RESULT_NOT_READY","Final result is unavailable.",r.requestId,r.submissionId});
+    // The wire API returns a bounded preview; full first-case output remains
+    // available to the trusted core CLI. Bounding before JSON escaping keeps
+    // the worst-case multi-case response within the default frame size.
+    constexpr std::size_t previewBytes = 4096;
+    const auto stdoutPreview = v.execution.stdoutData.substr(0, previewBytes);
+    const auto stderrPreview = v.execution.stderrData.substr(0, previewBytes);
     return response(r,"RESULT_RESPONSE","SUCCESS","{\"job_state\":"+quote(state(v.status))+
         ",\"verdict\":"+quote(verdict(v.verdict))+",\"verdict_description\":"+quote(description(v.verdict))+
         ",\"compilation_status\":"+quote(compilation(v.compilation.status))+
@@ -276,11 +282,11 @@ std::string resultResponse(const Request& r,const EvaluationResult& v){
         ",\"peak_memory_bytes\":"+num(v.execution.peakMemoryBytes)+",\"total_time_ms\":"+num(v.totalTimeMs)+
         ",\"wall_time_exceeded\":"+(v.execution.wallTimeExceeded?"true":"false")+
         ",\"cpu_time_exceeded\":"+(v.execution.cpuTimeExceeded?"true":"false")+
-        ",\"actual_output\":"+quote(v.execution.stdoutData)+
-        ",\"compiler_diagnostics\":"+quote(v.compilation.diagnostics)+",\"runtime_diagnostics\":"+quote(v.execution.stderrData)+
+        ",\"actual_output\":"+quote(stdoutPreview)+
+        ",\"compiler_diagnostics\":"+quote(v.compilation.diagnostics)+",\"runtime_diagnostics\":"+quote(stderrPreview)+
         ",\"output_encoding_loss\":"+((validUtf8(v.execution.stdoutData)&&validUtf8(v.execution.stderrData)&&validUtf8(v.compilation.diagnostics))?"false":"true")+
-        ",\"stdout_truncated\":"+(v.execution.stdoutTruncated?"true":"false")+
-        ",\"stderr_truncated\":"+(v.execution.stderrTruncated?"true":"false")+
+        ",\"stdout_truncated\":"+((v.execution.stdoutTruncated||v.execution.stdoutData.size()>previewBytes)?"true":"false")+
+        ",\"stderr_truncated\":"+((v.execution.stderrTruncated||v.execution.stderrData.size()>previewBytes)?"true":"false")+
         ",\"compiler_diagnostics_truncated\":"+(v.compilation.diagnosticsTruncated?"true":"false")+
         ",\"test_case_count\":"+std::to_string(v.testCaseResults.size())+
         ",\"test_cases\":"+[&](){
@@ -296,7 +302,11 @@ std::string resultResponse(const Request& r,const EvaluationResult& v){
                     ",\"exit_code\":"+num(t.execution.exitCode)+
                     ",\"termination_signal\":"+num(t.execution.terminationSignal)+
                     ",\"wall_time_exceeded\":"+(t.execution.wallTimeExceeded?"true":"false")+
-                    ",\"cpu_time_exceeded\":"+(t.execution.cpuTimeExceeded?"true":"false")+"}";
+                    ",\"cpu_time_exceeded\":"+(t.execution.cpuTimeExceeded?"true":"false")+
+                    ",\"actual_output\":"+(t.execution.status==ExecutionStatus::NOT_STARTED?"null":quote(t.execution.stdoutData))+
+                    ",\"runtime_diagnostics\":"+(t.execution.status==ExecutionStatus::NOT_STARTED?"null":quote(t.execution.stderrData))+
+                    ",\"stdout_truncated\":"+(t.execution.stdoutTruncated?"true":"false")+
+                    ",\"stderr_truncated\":"+(t.execution.stderrTruncated?"true":"false")+"}";
             }
             return cases+"]";
         }()+"}");

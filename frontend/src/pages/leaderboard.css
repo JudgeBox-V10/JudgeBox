@@ -1,0 +1,12 @@
+.leaderboard-personal { margin-bottom: 1.5rem; text-align: left; }
+.leaderboard-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+.leaderboard-scroll table { width: 100%; border-collapse: collapse; min-width: 620px; text-align: left; }
+.leaderboard-caption { text-align: left; font-weight: 700; padding: 1rem; }
+.leaderboard-scroll th, .leaderboard-scroll td { padding: .85rem 1rem; border-top: 1px solid var(--border); }
+.leaderboard-current { background: var(--accent-bg); }
+.leaderboard-pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; margin: 1.5rem 0; flex-wrap: wrap; }
+.leaderboard button:focus-visible, .leaderboard-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 600px) {
+  .leaderboard-scroll th, .leaderboard-scroll td { padding: .65rem; }
+  .leaderboard-pagination { gap: .5rem; }
+}

@@ -142,5 +142,6 @@ Desktop.ini
 docker-compose.override.yml
 compose.override.yaml
 
-# Local deployment smoke-test session cookies
+# Local deployment smoke-test session cookies and database backups
 *.cookies
+*.dump

@@ -28,14 +28,14 @@ function createProblemService(repository) {
       if (!parsed.success) throw validationError(parsed);
       return repository.create(parsed.data, creatorId);
     },
-    async list({ creatorId, management = false, status, difficulty } = {}) {
+    async list({ creatorId, management = false, status, difficulty, demoOnly = false } = {}) {
       if (status && !STATUSES.includes(status)) throw new ProblemError(400, 'INVALID_STATUS', 'Status filter is invalid.');
       if (difficulty && !DIFFICULTIES.includes(difficulty)) throw new ProblemError(400, 'INVALID_DIFFICULTY', 'Difficulty filter is invalid.');
-      return repository.list({ creatorId: management ? creatorId : undefined, publishedOnly: !management, status, difficulty });
+      return repository.list({ creatorId: management ? creatorId : undefined, publishedOnly: !management, status, difficulty, demoOnly });
     },
-    async get(id, { creatorId, management = false } = {}) {
+    async get(id, { creatorId, management = false, demoOnly = false } = {}) {
       requireId(id);
-      return repository.get(id, { creatorId: management ? creatorId : undefined, publishedOnly: !management });
+      return repository.get(id, { creatorId: management ? creatorId : undefined, publishedOnly: !management, demoOnly });
     },
     async update(id, creatorId, body) {
       requireId(id);

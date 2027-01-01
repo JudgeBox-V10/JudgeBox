@@ -3,6 +3,8 @@ server {
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
+    # The backend retains route-specific limits (13 MiB for test-case JSON).
+    client_max_body_size 13m;
 
     location /api/ {
         resolver 127.0.0.11 valid=10s ipv6=off;

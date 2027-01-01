@@ -30,7 +30,11 @@ function createSubmissionRepository(pool) {
           }
         }
         const problem = await client.query(
-          "SELECT id, status, time_limit_ms, memory_limit_bytes FROM problems WHERE id = $1 FOR SHARE", [problemId]);
+          `SELECT id, status, time_limit_ms, memory_limit_bytes FROM problems p
+           WHERE id = $1 AND
+             EXISTS (SELECT 1 FROM users owner WHERE owner.id=p.creator_id AND owner.demo_role='instructor')
+             = EXISTS (SELECT 1 FROM users student WHERE student.id=$2 AND student.demo_role='student')
+           FOR SHARE`, [problemId, userId]);
         if (!problem.rows.length) { await client.query("ROLLBACK"); return { notFound: true }; }
         if (problem.rows[0].status !== "PUBLISHED") { await client.query("ROLLBACK"); return { notPublished: true }; }
         const limits = getExecutionLimits(problem.rows[0]);

@@ -51,13 +51,13 @@ jobs:
 
       - name: Validate and build Docker Compose deployment
         run: |
+          umask 077
           cp .env.example .env
+          db_password="$(openssl rand -hex 24)"
+          jwt_secret="$(openssl rand -hex 32)"
+          sed -i -e "s/replace-with-a-random-password/$db_password/g" -e "s/replace-with-at-least-32-random-bytes/$jwt_secret/g" .env
           docker compose config --quiet
           docker compose build
-          trap 'docker compose logs --tail=100; docker compose down -v' EXIT
-          docker compose up -d --wait --wait-timeout 180
-          curl --fail --silent --show-error http://127.0.0.1:8080/api/health/ready
-          curl --fail --silent --show-error http://127.0.0.1:8080/
 
       # Express backend checks
       - name: Set up Node.js
@@ -66,6 +66,26 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
+
+      - name: Verify full Docker classroom demo against real judge
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker compose logs --tail=80 judge backend migrate || true
+            docker compose down -v || true
+          }
+          trap cleanup EXIT
+          JUDGEBOX_DEMO_MODE=true docker compose up -d
+          node scripts/demo-smoke.js
+          curl --fail --silent --show-error http://127.0.0.1:8080/ > /dev/null
+          count_submissions() {
+            docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "SELECT count(*) FROM submissions"'
+          }
+          before="$(count_submissions)"
+          test "$before" -ge 5
+          docker compose restart postgres backend
+          curl --retry 20 --retry-all-errors --retry-delay 2 --fail --silent --show-error http://127.0.0.1:8080/api/health/ready
+          test "$(count_submissions)" = "$before"
 
       - name: Install backend dependencies
         working-directory: backend
@@ -128,10 +148,35 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
         working-directory: backend
-      - run: npm run test:db
-        working-directory: backend
+      - name: Build daemon for PostgreSQL workflow
+        run: make -j2
+      - name: Run PostgreSQL and real-daemon workflows
         env:
           TEST_DATABASE_URL: postgresql://judgebox_test:ci-only-password@localhost:5432/judgebox_test
+        run: |
+          set -euo pipefail
+          SOCKET_DIR="$(mktemp -d /tmp/judgebox-db-ci.XXXXXX)"
+          SOCKET_PATH="$SOCKET_DIR/judge.sock"
+          ./judgebox --socket "$SOCKET_PATH" >"$SOCKET_DIR/daemon.log" 2>&1 &
+          DAEMON_PID=$!
+          cleanup() {
+            kill -TERM "$DAEMON_PID" 2>/dev/null || true
+            wait "$DAEMON_PID" || true
+            rm -rf "$SOCKET_DIR"
+          }
+          trap cleanup EXIT
+          for attempt in {1..100}; do
+            if test -S "$SOCKET_PATH"; then break; fi
+            if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
+              cat "$SOCKET_DIR/daemon.log"
+              exit 1
+            fi
+            sleep 0.1
+          done
+          test -S "$SOCKET_PATH"
+          cd backend
+          cp .env.example .env
+          JUDGE_DAEMON_SOCKET_PATH="$SOCKET_PATH" JUDGE_DAEMON_MULTITEST=1 npm run test:db
 
   frontend:
     name: Frontend build
@@ -146,6 +191,8 @@ jobs:
       - run: npm ci
         working-directory: frontend
       - run: npm test
+        working-directory: frontend
+      - run: npm run lint
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
