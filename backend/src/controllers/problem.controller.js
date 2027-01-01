@@ -17,9 +17,9 @@ function createProblemController(service) {
   return {
     create: (req, res, next) => execute(async () => ({ problem: await service.create(req.body, req.user.id) }), req, res, next, 201),
     list: (req, res, next) => execute(async () => ({ problems: await service.list({
-      creatorId: req.user?.id, management: req.problemManagement, status: req.query.status, difficulty: req.query.difficulty,
+      creatorId: req.user?.id, management: req.problemManagement, demoOnly: req.problemDemo, status: req.query.status, difficulty: req.query.difficulty,
     }) }), req, res, next),
-    get: (req, res, next) => execute(async () => ({ problem: await service.get(req.params.id, { creatorId: req.user?.id, management: req.problemManagement }) }), req, res, next),
+    get: (req, res, next) => execute(async () => ({ problem: await service.get(req.params.id, { creatorId: req.user?.id, management: req.problemManagement, demoOnly: req.problemDemo }) }), req, res, next),
     update: (req, res, next) => execute(async () => ({ problem: await service.update(req.params.id, req.user.id, req.body) }), req, res, next),
     changeStatus: (req, res, next) => execute(async () => service.changeStatus(req.params.id, req.user.id, req.body), req, res, next),
   };

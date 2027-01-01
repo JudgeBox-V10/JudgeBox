@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 const result = spawnSync(process.execPath, [
   '--test',
   'tests/database.test.js',
+  'tests/demo.db.test.js',
   'tests/auth.test.js',
   'tests/problem-management.db.test.js',
   'tests/testcase-management.db.test.js',

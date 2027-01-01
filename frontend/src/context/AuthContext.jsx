@@ -43,6 +43,12 @@ export function AuthProvider({ children }) {
     setSessionError("");
     return data.user;
   }, []);
+  const startDemo = useCallback(async (role, { signal } = {}) => {
+    const data = await authApi.startDemo(role, { signal });
+    setUser(data.user);
+    setSessionError("");
+    return data.user;
+  }, []);
   const register = useCallback(async (details, { signal } = {}) => {
     const data = await authApi.register(details, { signal });
     setUser(data.user);
@@ -55,8 +61,8 @@ export function AuthProvider({ children }) {
     setSessionError("");
   }, []);
 
-  const value = useMemo(() => ({ user, loading, sessionError, login, register, logout, refresh }),
-    [user, loading, sessionError, login, register, logout, refresh]);
+  const value = useMemo(() => ({ user, loading, sessionError, login, startDemo, register, logout, refresh }),
+    [user, loading, sessionError, login, startDemo, register, logout, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

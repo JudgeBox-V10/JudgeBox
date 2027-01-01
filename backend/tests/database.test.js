@@ -5,7 +5,7 @@ const { applyMigrations } = require('../scripts/migrate');
 const { seedDevelopment } = require('../scripts/seed');
 const { createPool } = require('../src/config/database');
 
-test('migration runner commits all eight migrations and skips already applied files', async () => {
+test('migration runner commits all nine migrations and skips already applied files', async () => {
   const ledger = [];
   const calls = [];
   const client = {
@@ -18,9 +18,9 @@ test('migration runner commits all eight migrations and skips already applied fi
     release() { calls.push('RELEASE'); }
   };
   const pool = { connect: async () => client };
-  assert.equal(await applyMigrations(pool), 8);
+  assert.equal(await applyMigrations(pool), 9);
   assert.equal(await applyMigrations(pool), 0);
-  assert.equal(ledger.length, 8);
+  assert.equal(ledger.length, 9);
   assert.equal(calls.filter(call => call === 'COMMIT').length, 2);
   ledger[0].checksum = 'changed';
   await assert.rejects(applyMigrations(pool), /missing or changed/);
@@ -48,7 +48,7 @@ test('PostgreSQL schema, seed, relationships and persistence', {
     await admin.query('CREATE SCHEMA ' + schema);
     created = true;
     pool = createPool(url, { options: '-c search_path=' + schema });
-    assert.equal(await applyMigrations(pool), 8);
+    assert.equal(await applyMigrations(pool), 9);
     assert.equal(await applyMigrations(pool), 0);
     const { rows: columns } = await pool.query(`SELECT column_name FROM information_schema.columns
       WHERE table_schema = $1 AND table_name = 'problems'`, [schema]);

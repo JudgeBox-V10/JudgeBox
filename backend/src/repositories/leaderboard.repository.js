@@ -5,7 +5,7 @@ const RANKED = `WITH stats AS (
     COUNT(*) FILTER (WHERE s.verdict = 'AC') AS accepted,
     COUNT(*) AS attempts
   FROM submissions s
-  JOIN users u ON u.id = s.user_id AND u.role = 'student'
+  JOIN users u ON u.id = s.user_id AND u.role = 'student' AND u.demo_role IS NULL
   WHERE s.status = 'COMPLETED' AND s.verdict IN ('AC','WA','CE','TLE','RE')
   GROUP BY s.user_id
 ), ranked AS (
@@ -40,7 +40,7 @@ function createLeaderboardRepository(pool) {
       const { rows } = await pool.query(`${RANKED}
         SELECT u.name, r.rank, r.solved, r.accepted, r.attempts
         FROM users u LEFT JOIN ranked r ON r.user_id = u.id
-        WHERE u.id = $1 AND u.role = 'student'`, [userId]);
+        WHERE u.id = $1 AND u.role = 'student' AND u.demo_role IS NULL`, [userId]);
       return rows[0] ? publicEntry(rows[0]) : null;
     },
   };
