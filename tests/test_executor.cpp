@@ -67,6 +67,8 @@ int main(int argc, char** argv) {
     auto r = run({"hello"});
     success(r, "normal execution");
     require(r.stdoutData == "Hello\n" && r.stderrData == "diagnostic\n", "separate standard streams");
+    require(r.cpuTimeMs.has_value() && r.peakMemoryBytes.value_or(0) > 0,
+            "real per-process CPU time and peak resident memory collected with wait4");
     job.input = "4 6\n";
     r = run({"sum"});
     success(r, "stdin"); require(r.stdoutData == "10", "addition output");

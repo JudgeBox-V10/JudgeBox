@@ -5,7 +5,7 @@ const { status, result } = vi.hoisted(() => ({ status: vi.fn(), result: vi.fn() 
 vi.mock("../src/api/submissions.js", () => ({ submissionsApi: { status, result, create: vi.fn() } }));
 import { useSubmissionPolling } from "../src/hooks/useSubmissionPolling.js";
 
-const id = "22222222-2222-4222-8222-222222222222";
+const id = "a2222222-2222-4222-8222-222222222222";
 const reply = (state) => ({ submission: { id, problemId: "11111111-1111-4111-8111-111111111111", status: state, verdict: null } });
 const finalResult = { pending: false, submission: { id, status: "COMPLETED", verdict: "AC" }, summary: { totalTests: 1, passedTests: 1, maxExecutionTimeMs: 2, maxMemoryBytes: 20 }, testResults: [] };
 describe("submission status polling", () => {
@@ -26,6 +26,16 @@ describe("submission status polling", () => {
     await waitFor(() => expect(hook.current.result).toEqual(finalResult));
     expect(status).toHaveBeenCalledTimes(4);
     expect(result).toHaveBeenCalledTimes(1);
+    expect(hook.current.polling).toBe(false);
+  });
+
+  it("retries a pending final result without polling terminal status again", async () => {
+    status.mockResolvedValue(reply("COMPLETED"));
+    result.mockResolvedValueOnce({ result: { pending: true } }).mockResolvedValueOnce({ result: finalResult });
+    const { result: hook } = renderHook(() => useSubmissionPolling(id, 10));
+    await waitFor(() => expect(hook.current.result).toEqual(finalResult));
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(result).toHaveBeenCalledTimes(2);
     expect(hook.current.polling).toBe(false);
   });
 
@@ -76,4 +86,13 @@ describe("submission status polling", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(status).toHaveBeenCalledTimes(1);
   });
+});
+
+it("accepts an uppercase UUID and rejects a mismatched final result", async()=>{
+  status.mockResolvedValue(reply("COMPLETED"));
+  result.mockResolvedValueOnce({result:{...finalResult,submission:{...finalResult.submission,id:"11111111-1111-4111-8111-111111111111"}}})
+    .mockResolvedValueOnce({result:finalResult});
+  const {result:hook}=renderHook(()=>useSubmissionPolling(id.toUpperCase(),10));
+  await waitFor(()=>expect(hook.current.result).toEqual(finalResult));
+  expect(result).toHaveBeenCalledTimes(2);
 });

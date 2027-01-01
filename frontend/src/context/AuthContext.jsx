@@ -29,8 +29,23 @@ export function AuthProvider({ children }) {
     return () => controller.abort();
   }, [refresh]);
 
+  useEffect(() => {
+    function expire() {
+      setUser(null);
+      setSessionError("Your session expired. Sign in again to continue.");
+    }
+    window.addEventListener("judgebox:session-expired", expire);
+    return () => window.removeEventListener("judgebox:session-expired", expire);
+  }, []);
+
   const login = useCallback(async (credentials, { signal } = {}) => {
     const data = await authApi.login(credentials, { signal });
+    setUser(data.user);
+    setSessionError("");
+    return data.user;
+  }, []);
+  const startDemo = useCallback(async (role, { signal } = {}) => {
+    const data = await authApi.startDemo(role, { signal });
     setUser(data.user);
     setSessionError("");
     return data.user;
@@ -47,8 +62,8 @@ export function AuthProvider({ children }) {
     setSessionError("");
   }, []);
 
-  const value = useMemo(() => ({ user, loading, sessionError, login, register, logout, refresh }),
-    [user, loading, sessionError, login, register, logout, refresh]);
+  const value = useMemo(() => ({ user, loading, sessionError, login, startDemo, register, logout, refresh }),
+    [user, loading, sessionError, login, startDemo, register, logout, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

@@ -6,6 +6,7 @@ const TERMINAL = new Set(["COMPLETED", "FAILED"]);
 const VALID_STATUS = new Set(["QUEUED", "COMPILING", "RUNNING", "COMPLETED", "FAILED"]);
 const configuredInterval = Number(import.meta.env.VITE_STATUS_POLL_INTERVAL_MS);
 const DEFAULT_INTERVAL_MS = Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : 2500;
+const sameId = (actual, expected) => typeof actual === "string" && actual.toLowerCase() === expected?.toLowerCase();
 
 export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
   intervalMs = Number.isFinite(intervalMs) && intervalMs > 0 ? intervalMs : DEFAULT_INTERVAL_MS;
@@ -14,12 +15,14 @@ export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [polling, setPolling] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     let timer = null;
     let controller = null;
     let retries = 0;
+    let resultRetries = 0;
     const stop = () => {
       active = false;
       if (timer) clearTimeout(timer);
@@ -41,7 +44,7 @@ export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
       try {
         const response = await submissionsApi.status(id, { signal: controller.signal });
         const submission = response?.submission;
-        if (!submission || !VALID_STATUS.has(submission.status) || typeof submission.id !== "string" || submission.id.toLowerCase() !== id.toLowerCase()) throw new Error("The backend returned an invalid submission status.");
+        if (!submission || !VALID_STATUS.has(submission.status) || !sameId(submission.id, id)) throw new Error("The backend returned an invalid submission status.");
         if (!active) return;
         setStatus(submission);
         setError("");
@@ -72,7 +75,6 @@ export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
       }
     }
 
-    let resultRetries = 0;
     async function loadResult() {
       controller = new AbortController();
       try {
@@ -80,25 +82,31 @@ export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
         if (!active) return;
         const publicResult = response?.result;
         if (!publicResult || typeof publicResult.pending !== "boolean") throw new Error("The backend returned an invalid evaluation result.");
-        setResult(publicResult);
-        if (publicResult.pending && resultRetries < 3) {
-          resultRetries += 1;
-          setPolling(true);
-          setError("The final result is still being prepared.");
-          timer = setTimeout(loadResult, intervalMs);
-        } else {
-          setPolling(false);
-          setError(publicResult.pending ? "The final result is still being prepared. Reload shortly to check again." : "");
+        if (!publicResult.pending && !sameId(publicResult.submission?.id, id)) throw new Error("Result belongs to a different submission.");
+        if (publicResult.pending) {
+          scheduleResultRetry("The final result is still being prepared.");
+          return;
         }
+        setResult(publicResult);
+        setPolling(false);
+        setError("");
       } catch (requestError) {
         if (!active || requestError.name === "AbortError") return;
-        setPolling(false);
-        setError([401, 403, 404].includes(requestError.status)
-          ? requestError.status === 401 ? "Your session expired. Sign in again to view this result." : requestError.status === 403 ? "You do not have access to this result." : "Submission not found."
-          : "The submission finished, but its result could not be loaded. Try reloading the page.");
+        if ([401, 403, 404].includes(requestError.status)) {
+          setPolling(false);
+          setError(requestError.status === 401 ? "Your session expired. Sign in again to view this result." : requestError.status === 403 ? "You do not have access to this result." : "Submission not found.");
+        } else scheduleResultRetry("The submission finished, but its result could not be loaded.");
       } finally {
         if (active) setLoading(false);
       }
+    }
+
+    function scheduleResultRetry(message) {
+      resultRetries += 1;
+      const again = resultRetries <= 3;
+      setPolling(again);
+      setError(again ? `${message} Retrying shortly…` : `${message} Check again to retry.`);
+      if (again) timer = setTimeout(loadResult, intervalMs * resultRetries);
     }
 
     setLoading(true);
@@ -108,7 +116,7 @@ export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
     setPolling(true);
     poll();
     return stop;
-  }, [id, intervalMs]);
+  }, [id, intervalMs, attempt]);
 
-  return { status, result, error, loading, polling };
+  return { status, result, error, loading, polling, retry: () => setAttempt(v => v + 1) };
 }

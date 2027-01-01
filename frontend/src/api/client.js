@@ -39,6 +39,11 @@ export async function request(path, options = {}) {
     }
   }
   if (!response.ok) {
+    // A protected API returning 401 means the current cookie session expired.
+    // Sign-in/register failures must not trigger this notification.
+    if (response.status === 401 && !path.startsWith("/api/auth/") && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("judgebox:session-expired"));
+    }
     const serverCode = typeof data?.error?.code === "string" ? data.error.code : "REQUEST_FAILED";
     const serverMessage = typeof data?.error?.message === "string" && data.error.message.length <= 400 ? data.error.message : typeof data?.message === "string" && data.message.length <= 400 ? data.message : "";
     const message = response.status >= 500

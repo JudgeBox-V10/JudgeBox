@@ -1,0 +1,131 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - judgebox_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+    networks: [judgebox]
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["npm", "run", "migrate"]
+    environment:
+      NODE_ENV: production
+      PORT: ${BACKEND_PORT:-3000}
+      CORS_ORIGIN: ${CORS_ORIGIN:?Set CORS_ORIGIN}
+      BODY_LIMIT: ${BODY_LIMIT:-100kb}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      JUDGE_SOCKET_PATH: ${JUDGE_SOCKET_PATH:-/run/judgebox/judge.sock}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [judgebox]
+
+  judge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        JUDGE_SOCKET_GID: ${JUDGE_SOCKET_GID:-10001}
+        BASE_IMAGE: ${JUDGE_BASE_IMAGE:-ubuntu:24.04}
+    command: ["./judgebox", "--socket", "${JUDGE_SOCKET_PATH:-/run/judgebox/judge.sock}", "--socket-group"]
+    volumes:
+      - judgebox_socket:/run/judgebox
+    healthcheck:
+      test: ["CMD-SHELL", "test -S '${JUDGE_SOCKET_PATH:-/run/judgebox/judge.sock}'"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+      start_period: 5s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    # Bound all worker/compiler/submission descendants in the judge container.
+    pids_limit: 128
+    mem_limit: 768m
+    security_opt:
+      - no-new-privileges:true
+    # Backend communication is through the shared Unix socket, not TCP.
+    # The daemon and submitted programs have no access to the Compose network.
+    network_mode: none
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: ${BACKEND_PORT:-3000}
+      CORS_ORIGIN: ${CORS_ORIGIN:?Set CORS_ORIGIN}
+      BODY_LIMIT: ${BODY_LIMIT:-100kb}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      JUDGE_SOCKET_PATH: ${JUDGE_SOCKET_PATH:-/run/judgebox/judge.sock}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JUDGEBOX_DEMO_MODE: ${JUDGEBOX_DEMO_MODE:-false}
+      FRONTEND_BIND_ADDRESS: ${FRONTEND_BIND_ADDRESS:-127.0.0.1}
+    group_add:
+      - "${JUDGE_SOCKET_GID:-10001}"
+    volumes:
+      - judgebox_socket:/run/judgebox:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      judge:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          node -e "fetch('http://127.0.0.1:${BACKEND_PORT:-3000}/api/health/judge')
+          .then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks: [judgebox]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: ""
+    environment:
+      BACKEND_PORT: ${BACKEND_PORT:-3000}
+    ports:
+      - "${FRONTEND_BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks: [judgebox]
+
+volumes:
+  judgebox_postgres:
+  judgebox_socket:
+
+networks:
+  judgebox:
+    driver: bridge

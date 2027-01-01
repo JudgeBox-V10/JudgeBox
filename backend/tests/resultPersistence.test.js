@@ -106,3 +106,35 @@ test("collector fails permanent daemon policy rejections, but retries transient 
     assert.deepEqual(updated, expected);
   }
 });
+
+test("a worker's failed status write does not release the poll guard or lose queued work", async () => {
+  const jobs = ["failed", "slow", "later"].map(id => ({id, status:"QUEUED", source_code:"int main(){}", language:"cpp", problem_id:"p",
+    evaluation_time_limit_ms:1000, evaluation_memory_limit_bytes:32*1024*1024}));
+  let releaseSlow, slowStarted, laterStarted, pendingPolls=0;
+  const slowGate=new Promise(resolve=>{releaseSlow=resolve;});
+  const slowReady=new Promise(resolve=>{slowStarted=resolve;});
+  const laterReady=new Promise(resolve=>{laterStarted=resolve;});
+  const collector=createResultCollector({
+    submissionRepository:{
+      async findPending(){pendingPolls++;return jobs;},
+      async getTrustedTestCases(id){return id==="failed"?[]:[{id:"case",input:"",expected_output:""}];},
+      async updateStatus(){throw new Error("database write failed");},
+      async markDaemonAccepted(){}
+    },
+    resultRepository:{},
+    evaluationService:{
+      async submitEvaluation({submissionId}){
+        if(submissionId==="slow"){slowStarted();await slowGate;}
+        if(submissionId==="later")laterStarted();
+      },
+      async getEvaluationResult(){return null;}
+    }, intervalMs:60000, concurrency:2, logger:{error(){}}
+  });
+  collector.start();
+  try {
+    await Promise.race([Promise.all([slowReady,laterReady]),new Promise((_,reject)=>setTimeout(()=>reject(new Error("later job was skipped")),500))]);
+    collector.wake();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(pendingPolls,1,"no second poll while another worker is active");
+  } finally {releaseSlow();await collector.stop();}
+});

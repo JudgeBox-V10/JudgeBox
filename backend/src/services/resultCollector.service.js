@@ -61,10 +61,12 @@ function createResultCollector({ submissionRepository, resultRepository, evaluat
     try {
       const jobs = await submissionRepository.findPending(batchSize);
       let index = 0;
+      // A failed persistence/mark-failed operation must not release the poll
+      // guard while another worker is still collecting, or skip later jobs.
       const outcomes = await Promise.allSettled(Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {
         while (index < jobs.length) {
           try { await processSubmission(jobs[index++]); }
-          catch (error) { logger.error?.("Submission processing failed", { code: error.code || error.name }); }
+          catch (error) { logger.error?.("Submission processing failed", { code: error?.code || error?.name }); }
         }
       }));
       for (const outcome of outcomes) {

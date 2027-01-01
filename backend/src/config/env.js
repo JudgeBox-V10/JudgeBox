@@ -68,10 +68,10 @@ function validateBodyLimit(value) {
   return value;
 }
 
-function positiveInteger(value, name, fallback, minimum = 1) {
+function positiveInteger(value, name, fallback, minimum = 1, maximum = Number.MAX_SAFE_INTEGER) {
   if (value === undefined || value === "") return fallback;
   const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < minimum) throw new Error(`${name} must be an integer greater than or equal to ${minimum}.`);
+  if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) throw new Error(`${name} must be an integer between ${minimum} and ${maximum}.`);
   return parsed;
 }
 
@@ -86,9 +86,9 @@ const env = {
   judgeSocketPath: process.env.JUDGE_SOCKET_PATH || null,
   judgeTimeoutMs: positiveInteger(process.env.JUDGE_TIMEOUT_MS, "JUDGE_TIMEOUT_MS", 5000),
   judgeConnectTimeoutMs: positiveInteger(process.env.JUDGE_CONNECT_TIMEOUT_MS, "JUDGE_CONNECT_TIMEOUT_MS", 1000),
-  resultCollectorIntervalMs: positiveInteger(process.env.RESULT_COLLECTOR_INTERVAL_MS, "RESULT_COLLECTOR_INTERVAL_MS", 2000),
-  resultCollectorBatchSize: positiveInteger(process.env.RESULT_COLLECTOR_BATCH_SIZE, "RESULT_COLLECTOR_BATCH_SIZE", 10),
-  resultCollectorConcurrency: positiveInteger(process.env.RESULT_COLLECTOR_CONCURRENCY, "RESULT_COLLECTOR_CONCURRENCY", 2),
+  resultCollectorIntervalMs: positiveInteger(process.env.RESULT_COLLECTOR_INTERVAL_MS, "RESULT_COLLECTOR_INTERVAL_MS", 2000, 100, 60000),
+  resultCollectorBatchSize: positiveInteger(process.env.RESULT_COLLECTOR_BATCH_SIZE, "RESULT_COLLECTOR_BATCH_SIZE", 10, 1, 100),
+  resultCollectorConcurrency: positiveInteger(process.env.RESULT_COLLECTOR_CONCURRENCY, "RESULT_COLLECTOR_CONCURRENCY", 2, 1, 10),
   judgeConnectRetries: positiveInteger(process.env.JUDGE_CONNECT_RETRIES, "JUDGE_CONNECT_RETRIES", 2, 0),
 };
 

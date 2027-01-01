@@ -6,7 +6,7 @@ const { evaluationService, configureEvaluationService } = require("./evaluation.
 const { evaluationService: daemonEvaluationService } = require("./judge.service");
 const { createResultCollector } = require("./resultCollector.service");
 
-// Configure the concrete socket adapter when a judge socket is configured.
+// Configure the concrete daemon socket adapter when a judge socket is configured.
 if (daemonEvaluationService) configureEvaluationService(daemonEvaluationService);
 
 let collector;

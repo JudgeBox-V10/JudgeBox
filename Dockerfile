@@ -29,10 +29,13 @@ RUN set -e; \
     exit 1
 
 # Create a non-root user and required runtime directories
-RUN groupadd --gid 10001 judgebox && \
+ARG JUDGE_SOCKET_GID=10001
+RUN groupadd --gid ${JUDGE_SOCKET_GID} judgebox && \
     useradd --uid 10001 --gid judgebox --create-home \
     --shell /bin/bash judgebox && \
     mkdir -p /app/runtime /app/submissions && \
+    mkdir -p /run/judgebox && \
+    chown judgebox:judgebox /run/judgebox && chmod 2750 /run/judgebox && \
     chown -R judgebox:judgebox /app
 
 # Set project working directory

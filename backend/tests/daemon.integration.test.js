@@ -97,9 +97,18 @@ test("TECH-29 multi-test integration: returns ordered per-case verdicts from the
     assert.equal(result.verdict, "WA");
     assert.deepEqual(result.testResults.map((item) => item.testCaseId), ["trusted-case-1", "trusted-case-2", "trusted-case-3"]);
     assert.deepEqual(result.testResults.map((item) => item.verdict), ["AC", "WA", "AC"]);
-    assert.equal(result.testResults[0].actualOutput, "4");
-    assert.equal(result.testResults[1].actualOutput, "");
-    assert.equal(result.testResults[2].actualOutput, "");
+    // Each case must retain its own actual output, including the wrong-answer
+    // case. An AC verdict on the third case must not mask the second case's WA.
+    assert.deepEqual(result.testResults.map((item) => item.actualOutput), ["4", "6", "8"]);
+    assert.deepEqual(result.testResults.map((item) => item.stdoutPreviewTruncated), [false, false, false]);
+    for (const item of result.testResults) {
+      assert.ok(Number.isSafeInteger(item.executionTimeMs) && item.executionTimeMs >= 0,
+        "daemon must return measured wall-clock execution time");
+      assert.ok(Number.isSafeInteger(item.cpuTimeMs) && item.cpuTimeMs >= 0,
+        "daemon must return measured per-case CPU time");
+      assert.ok(Number.isSafeInteger(item.memoryBytes) && item.memoryBytes > 0,
+        "daemon must return measured per-case peak RSS");
+    }
   } finally {
     service.close();
   }

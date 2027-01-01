@@ -21,7 +21,13 @@ function createSubmissionHistoryRepository(pool) {
     FROM submissions s JOIN problems p ON p.id=s.problem_id WHERE s.id=$1 AND s.user_id=$2`,[id,userId]);return rows[0]||null;
   },
   async listTestResultsForOwnedSubmission(id,userId) {
-   const {rows}=await pool.query(`SELECT COALESCE(stc.position,tc.position) AS position,er.verdict,er.execution_time_ms AS "executionTimeMs",er.memory_bytes AS "memoryBytes"
+   const {rows}=await pool.query(`SELECT COALESCE(stc.position,tc.position) AS position,er.verdict,er.execution_time_ms AS "executionTimeMs",er.memory_bytes AS "memoryBytes",
+    er.cpu_time_ms, er.exit_code, er.termination_signal,
+    LEFT(stc.input,4096) AS public_input, LEFT(stc.expected_output,4096) AS public_expected,
+    char_length(stc.input)>4096 AS public_input_truncated, char_length(stc.expected_output)>4096 AS public_expected_truncated,
+    CASE WHEN er.stdout_preview_truncated IS NOT NULL THEN LEFT(er.actual_output,4096) END AS public_actual,
+    er.stdout_preview_truncated AS public_actual_truncated,
+    CASE WHEN er.verdict='CE' THEN er.compiler_diagnostics END AS public_compiler_feedback
     FROM evaluation_results er JOIN test_cases tc ON tc.id=er.test_case_id AND tc.problem_id=er.problem_id
     JOIN submissions s ON s.id=er.submission_id
     LEFT JOIN submission_test_cases stc ON stc.submission_id=s.id AND stc.test_case_id=er.test_case_id

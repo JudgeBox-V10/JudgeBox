@@ -16,7 +16,7 @@ async function shutdown(signal) {
   shuttingDown = true;
   console.log(`${signal} received. Shutting down server...`);
   try {
-    // Stop accepting requests before draining background work and closing dependencies.
+    // Finish active HTTP requests before draining the background collector.
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     await collector.stop();
     judge.close();

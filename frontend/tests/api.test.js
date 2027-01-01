@@ -21,3 +21,11 @@ describe("backend API client", () => {
     await expect(request("/api/test")).rejects.toBe(error);
   });
 });
+
+it("preserves response-body cancellation and the safe flat error format", async () => {
+  const aborted=new DOMException("cancelled","AbortError");
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce({status:200,ok:true,json:async()=>{throw aborted;}})
+    .mockResolvedValueOnce({status:413,ok:false,json:async()=>({message:"Request body is too large"})}));
+  await expect(request("/api/test")).rejects.toBe(aborted);
+  await expect(request("/api/test")).rejects.toMatchObject({status:413,message:"Request body is too large"});
+});
