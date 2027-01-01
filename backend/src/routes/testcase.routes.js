@@ -23,11 +23,11 @@ function createTestCaseRouter({ pool, repository, authenticate } = {}) {
     try {
       const parsed = uuidSchema.safeParse(req.params.id);
       if (!parsed.success) return res.status(400).json({ error: { code: "INVALID_ID", message: "Problem ID must be a UUID." } });
-      const { rows } = await db.query("SELECT id, creator_id, status FROM problems WHERE id = $1", [parsed.data]);
+      const { rows } = await db.query("SELECT p.id, p.creator_id, p.status, u.demo_role AS owner_demo FROM problems p LEFT JOIN users u ON u.id=p.creator_id WHERE p.id = $1", [parsed.data]);
       const problem = rows[0];
       if (!problem) return res.status(404).json({ error: { code: "PROBLEM_NOT_FOUND", message: "Problem not found." } });
       const owns = req.user.role === "instructor" && problem.creator_id === req.user.id;
-      if (problem.status !== "PUBLISHED" && !owns) return res.status(404).json({ error: { code: "PROBLEM_NOT_FOUND", message: "Problem not found." } });
+      if ((!owns && Boolean(problem.owner_demo) !== Boolean(req.user.demo)) || (problem.status !== "PUBLISHED" && !owns)) return res.status(404).json({ error: { code: "PROBLEM_NOT_FOUND", message: "Problem not found." } });
       req.problem = problem; req.ownsProblem = owns; return next();
     } catch (error) { return next(error); }
   }

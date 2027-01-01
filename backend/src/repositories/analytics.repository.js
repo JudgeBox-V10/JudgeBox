@@ -48,7 +48,7 @@ function createAnalyticsRepository(pool) {
   return {
     async overview(filter = {}, instructorId) {
       const { rows: [row] } = await filtered(`SELECT
-        (SELECT COUNT(*) FROM users WHERE role = 'student' AND ($1::uuid IS NULL OR id = $1)) AS total_students,
+        (SELECT COUNT(*) FROM users WHERE role = 'student' AND (demo_role IS NOT NULL) = EXISTS (SELECT 1 FROM users WHERE id=$6 AND demo_role='instructor') AND ($1::uuid IS NULL OR id = $1)) AS total_students,
         (SELECT COUNT(*) FROM problems WHERE creator_id = $6 AND ($2::uuid IS NULL OR id = $2)) AS total_problems,
         COUNT(f.id) AS total_submissions,
         COUNT(f.id) FILTER (WHERE f.status = 'COMPLETED' AND f.verdict = 'AC') AS accepted,

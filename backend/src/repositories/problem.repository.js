@@ -34,11 +34,14 @@ function slugBase(title) {
 }
 
 function createProblemRepository(pool) {
-  async function getRow(queryable, id, { creatorId, publishedOnly = false, lock = false } = {}) {
+  async function getRow(queryable, id, { creatorId, publishedOnly = false, lock = false, demoOnly = false } = {}) {
     const values = [id];
     const conditions = ['p.id = $1'];
     if (creatorId) { values.push(creatorId); conditions.push(`p.creator_id = $${values.length}`); }
-    if (publishedOnly) conditions.push("p.status = 'PUBLISHED'");
+    if (publishedOnly) {
+      conditions.push("p.status = 'PUBLISHED'");
+      conditions.push(`${demoOnly ? "" : "NOT "}EXISTS (SELECT 1 FROM users owner WHERE owner.id=p.creator_id AND owner.demo_role='instructor')`);
+    }
     const { rows } = await queryable.query(`
       SELECT ${PROBLEM_COLUMNS}, sample.input AS sample_input, sample.expected_output AS sample_output
       FROM problems p
@@ -89,11 +92,14 @@ function createProblemRepository(pool) {
       } finally { client.release(); }
     },
 
-    async list({ creatorId, publishedOnly = false, status, difficulty }) {
+    async list({ creatorId, publishedOnly = false, status, difficulty, demoOnly = false }) {
       const values = [];
       const conditions = [];
       if (creatorId) { values.push(creatorId); conditions.push(`p.creator_id = $${values.length}`); }
-      if (publishedOnly) conditions.push("p.status = 'PUBLISHED'");
+      if (publishedOnly) {
+        conditions.push("p.status = 'PUBLISHED'");
+        conditions.push(`${demoOnly ? "" : "NOT "}EXISTS (SELECT 1 FROM users owner WHERE owner.id=p.creator_id AND owner.demo_role='instructor')`);
+      }
       if (status) { values.push(status); conditions.push(`p.status = $${values.length}`); }
       if (difficulty) { values.push(difficulty); conditions.push(`p.difficulty = $${values.length}`); }
       const { rows } = await pool.query(`

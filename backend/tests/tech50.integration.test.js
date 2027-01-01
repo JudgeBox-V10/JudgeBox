@@ -31,7 +31,7 @@ test('TECH-50 published submissions, execution limits and hidden evaluation case
     await admin.query(`CREATE SCHEMA ${schema}`);
     schemaCreated = true;
     pool = createPool(process.env.TEST_DATABASE_URL, { options: `-c search_path=${schema}` });
-    assert.equal(await applyMigrations(pool), 8);
+    assert.equal(await applyMigrations(pool), 9);
     await seedDevelopment(pool, {
       NODE_ENV: 'development',
       SEED_STUDENT_PASSWORD: randomUUID(),

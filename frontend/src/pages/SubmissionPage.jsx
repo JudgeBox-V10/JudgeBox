@@ -58,14 +58,14 @@ function NewSubmission() {
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError("");
-    problemsApi.list({}, { signal: controller.signal }).then(data => {
+    problemsApi.list(user.demo ? {demo:true} : {}, { signal: controller.signal }).then(data => {
       if (controller.signal.aborted) return;
       if (!Array.isArray(data?.problems)) throw new Error("Invalid problem list.");
       setProblems(data.problems);
     }).catch(err => { if (!controller.signal.aborted) setError(err.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [retry]);
+  }, [retry, user.demo]);
   const problem = (requested ? problems.find(p => p.id === requested) : problems[0]) || null;
   return <main className="page-main submission-workspace">
     <Link className="back-link" to="/">← Problem library</Link>

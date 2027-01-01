@@ -9,7 +9,9 @@ function createLeaderboardRouter({ pool, authenticate, service } = {}) {
   const db = pool || { query: (...args) => getPool().query(...args) };
   const leaderboard = service || createLeaderboardService(createLeaderboardRepository(db));
   router.use(authenticate || requireAuth(db), requireRole('student'));
-  router.get('/', async (req, res, next) => {
+  router.use((req, res, next) => req.user.demo
+    ? res.status(403).json({ error: { code: 'DEMO_RANKING_DISABLED', message: 'Guest attempts are not included in the classroom leaderboard.' } }) : next());
+  router.get('/',  async (req, res, next) => {
     try {
       const result = await leaderboard.list(req.query, req.user.id);
       if (result.invalid) return res.status(400).json({ error: { code: 'INVALID_PAGINATION', message: 'page must be 1–1000000 and pageSize must be 1–100.' } });
