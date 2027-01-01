@@ -17,7 +17,7 @@ function mount(role, url) {
 beforeEach(() => {
   vi.clearAllMocks();
   submissionHistoryApi.list.mockResolvedValue({ submissions: [{ id, problemTitle: "Addition", verdict: "WA", status: "COMPLETED" }], pagination: { page: 1, totalPages: 1 } });
-  submissionHistoryApi.detail.mockResolvedValue({ submission: { id, problemTitle: "Addition", verdict: "WA", sourceCode: "int main(){}", summary: { passedTests: 1, totalTests: 2, maxExecutionTimeMs: 12, maxMemoryBytes: 1024 }, testResults: [{ test: 1, verdict: "AC", executionTimeMs: 12, memoryBytes: 1024 }], runtimeDiagnostics: "internal secret" } });
+  submissionHistoryApi.detail.mockResolvedValue({ submission: { id, problemTitle: "Addition", verdict: "WA", status: "COMPLETED", sourceCode: "int main(){}", summary: { passedTests: 1, totalTests: 2, maxExecutionTimeMs: 12, maxMemoryBytes: 1024 }, testResults: [{ test: 1, verdict: "AC", executionTimeMs: 12, memoryBytes: 1024 }], runtimeDiagnostics: "internal secret" } });
 });
 describe("student submission history", () => {
   it("loads the student history through the shared routes", async () => {
@@ -36,8 +36,8 @@ describe("student submission history", () => {
   });
   it("uses aggregate counts and exposes only safe public results", async () => {
     mount("student", `/submissions/${id}/details`);
-    expect(await screen.findByRole("heading", { name: "Public test results" })).toBeTruthy();
-    expect(screen.getByText("1/2")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Public test case breakdown" })).toBeTruthy();
+    expect(screen.getByText("1 / 2")).toBeTruthy();
     expect(screen.getByText("int main(){}")).toBeTruthy();
     expect(screen.queryByText("internal secret")).toBeNull();
     await waitFor(() => expect(submissionHistoryApi.detail).toHaveBeenCalledWith(id, expect.any(Object)));

@@ -235,6 +235,17 @@ ExecutionResult execute(const Job& job, const CompilationResult& compilation,
         result.stdoutTruncated = io.stdoutTruncated;
         result.stderrTruncated = io.stderrTruncated;
         result.wallTimeMs = elapsedMilliseconds(start);
+        if (owner.child.usage) {
+            const auto& usage = *owner.child.usage;
+            const auto micros = [](const timeval& t) -> std::uint64_t {
+                return static_cast<std::uint64_t>(t.tv_sec) * 1000000ULL + t.tv_usec;
+            };
+            result.cpuTimeMs = (micros(usage.ru_utime) + micros(usage.ru_stime)) / 1000;
+            // Linux reports ru_maxrss in KiB, not bytes. This is peak resident
+            // memory for the reaped execution process (not virtual address space).
+            if (usage.ru_maxrss >= 0)
+                result.peakMemoryBytes = static_cast<std::uint64_t>(usage.ru_maxrss) * 1024;
+        }
         if (owner.child.raw_wait_status) {
             auto p = decodeProcessStatus(*owner.child.raw_wait_status);
             result.exitCode = p.exitCode;

@@ -1,23 +1,30 @@
 # Verification results
 
-Results below are from the isolated TECH-57 checkout. Evidence excerpts are in [evidence](evidence/). No cloud deployment or release was performed.
+## Current integrated develop evidence
 
-| Test | Expected | Actual | Status |
-|---|---|---|---|
-| `make clean && make -j4 && make check && make test` | Build and core suite succeed | Exit 0 on Ubuntu 24.04 WSL | Passed |
-| `make test` (repeat) | Core suite succeeds | Exit 0; see [summary](evidence/core-test-summary.txt) | Passed |
-| `python3 scripts/demo-core.py` | Addition gets AC | First attempt failed because the Windows-mounted workspace was unsuitable; temporary Linux workspace succeeded with AC | Passed after fix |
-| `npm test --prefix frontend` | Frontend tests pass | 11 files, 43 tests passed, 0 failed | Passed |
-| `npm run lint --prefix frontend` | Lint succeeds | Exit 0, 7 existing warnings | Passed with warnings |
-| `npm run build --prefix frontend` | Production build succeeds | Exit 0 | Passed |
-| Selected backend tests, first run | Functional tests pass | 27 passed, 1 failed, 1 skipped; `NODE_ENV` was missing and the database test lacked `TEST_DATABASE_URL` | Failed / skipped |
-| `node --test tests/health.test.js tests/evaluation.service.test.js tests/submissionWorkflow.test.js` | Functional tests pass | 18 passed, 0 failed, 0 skipped after setting the required test environment | Passed |
-| PostgreSQL integration | Live database tests pass | `TEST_DATABASE_URL` not configured | Blocked |
-| `docker compose --env-file .env.example config --quiet` | Compose parses | Exit 0 | Passed |
-| Compose build, startup and recovery | Services run and recover | Docker engine unavailable | Not verified |
-| Browser-to-database-to-judge demonstration | Published problem receives AC | No local PostgreSQL or running Compose stack | Not verified |
-| Full backend suite and independent security assessment | All release checks verified | Only selected functional backend tests were run locally | Not verified |
+GitHub Actions [run 53216316552](https://github.com/JudgeBox-V10/JudgeBox/actions/runs/53216316552), push for `b5029c9843c588e01dbcb93e3ef2eb27619321d5`, completed successfully. This is actual automated execution, not just a code inspection.
 
-The first selected backend command was `node --test tests/health.test.js tests/evaluation.service.test.js tests/problem-management.test.js tests/submission.test.js tests/submissionWorkflow.test.js tests/tech50.integration.test.js tests/leaderboard.test.js`. The successful rerun set `NODE_ENV=test`, `PORT=3000`, `CORS_ORIGIN=http://localhost:5173` and `BODY_LIMIT=100kb`.
+| Test | Observed result |
+|---|---|
+| C++ build and module checks, core automated tests | Passed; all core test suites passed |
+| Docker Compose validate and build | Passed |
+| Full real Docker classroom demonstration | AC 5/5, WA 1/5, CE 0/5, RE 0/5, TLE 0/5; student/instructor feedback and measured resources agree |
+| Backend automated tests | 88 passed, 0 failed, 10 skipped (live DB tests run separately) |
+| Live PostgreSQL + real daemon integration | 19 passed, 0 failed, 0 skipped |
+| Frontend tests | 17 files, 69 tests passed |
+| Frontend lint/build | 0 lint errors (11 warnings); production bundle built |
 
-GitHub Actions reports a successful [develop run](https://github.com/JudgeBox-V10/JudgeBox/actions/runs/52578529837) for `5978a39` and a successful [main run](https://github.com/JudgeBox-V10/JudgeBox/actions/runs/49948245622) for the older `f21ac8b`. These are separate revisions. The feature branch has not inherited a successful CI result merely by being based on develop.
+The subsequent [PR #146 CI run](https://github.com/JudgeBox-V10/JudgeBox/actions/runs/53217609151) also passed all three jobs and verified updated source/line highlighting and runtime feedback; its 73 frontend tests passed. It is a separate unmerged change, not part of the develop evidence above. The updated [#138 reliability CI](https://github.com/JudgeBox-V10/JudgeBox/actions/runs/53218511682) and [#139 deployment CI](https://github.com/JudgeBox-V10/JudgeBox/actions/runs/53218692668) both passed all jobs on their respective branches. #139 additionally generated fresh secrets and verified PostgreSQL/backend restart readiness and submission persistence. These follow-ups must be reviewed and tested together with #146 before the release.
+
+## Historical TECH-57 checkout evidence
+
+Original evidence in [evidence](evidence/) is preserved as historical, rather than relabeled as current:
+
+- Ubuntu 24.04 WSL core tests and standalone addition demo succeeded; initial demo workspace failed because the Windows-mounted location had unsafe permissions.
+- Earlier frontend run: 11 files / 43 tests passed; selected backend run: 18 passed after required environment setup.
+- Historical three-run core integration timing and cumulative child RSS: see [performance](performance.md).
+- Earlier local Docker and PostgreSQL execution were unavailable; the current CI run now verifies them.
+
+## Remaining verification
+
+The automated smoke runs through HTTP/Nginx/backend/PostgreSQL/Unix socket/real C++; it is not a recording of the teacher using the browser. Team-side interactive acceptance, independent isolation tests for resource abuse and workspace/network access, cloud HTTPS deployment, recovery/restore drills and current sequential/concurrent benchmarks remain unverified. See [release readiness](release-readiness.md).

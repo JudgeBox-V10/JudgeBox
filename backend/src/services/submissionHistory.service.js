@@ -1,7 +1,7 @@
+const { publicTestResult } = require("./evaluationFeedback");
 const { summarizeResults } = require("./resultSummary");
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const VERDICTS=new Set(["AC","WA","CE","TLE","RE","IE"]);
-function safeNumber(v){if(v===null||v===undefined)return null;const n=Number(v);return Number.isSafeInteger(n)&&n>=0?n:null;}
 function createSubmissionHistoryService({repository}) {
  return {
   async list({userId,query={}}) {
@@ -20,7 +20,7 @@ function createSubmissionHistoryService({repository}) {
    if(!UUID.test(id||""))return null;
    const s=await repository.getOwnedDetails(id,userId);if(!s)return null;
    const rows=await repository.listTestResultsForOwnedSubmission(id,userId);
-   const testResults=rows.map((r,i)=>({test:Number(r.position)||i+1,verdict:r.verdict,executionTimeMs:safeNumber(r.executionTimeMs),memoryBytes:safeNumber(r.memoryBytes)}));
+   const testResults=rows.map((r,i)=>publicTestResult({...r,test:Number(r.position)||i+1}));
    return {id:s.id,problemId:s.problemId,problemTitle:s.problemTitle,sourceCode:s.sourceCode,language:s.language,status:s.status,verdict:s.verdict,submittedAt:s.submittedAt,completedAt:s.completedAt,
     summary:summarizeResults(s,testResults),testResults};
   },

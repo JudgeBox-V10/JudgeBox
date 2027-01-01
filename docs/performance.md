@@ -18,3 +18,7 @@ python3 scripts/demo-core.py
 ```
 
 Each timing covers one complete execution of the existing core integration test, which exercises multiple submissions and lifecycle scenarios. RSS is Linux's cumulative child high-water mark, not an isolated per-submission measurement. Queue latency, compilation time, CPU time and resource-limit overhead were not independently profiled. These are local observations, not production capacity estimates.
+
+## Current measurement plan (TECH-56)
+
+The observations above are historical, not measured on the current merged release candidate. The develop CI smoke test verifies real per-case wall/CPU time and peak RSS, but does not quantify sustained throughput or queue wait. To finish TECH-56, run a small, controlled batch of representative accepted and bounded failing solutions on the isolated local stack; record host/CPU/memory, daemon worker count, configured limits, revision, submission count and client concurrency. Measure submit-to-terminal wall time, judge-execution metrics, successful submissions per second, and queue waiting separately only if measured by instrumentation. Record sequential and concurrent runs for comparable workload/limits, repeat at least three times, and report variability and limitations. Never infer precise queue latency by subtracting child execution time from total HTTP latency; compiler, IPC and polling overhead are included. Do not publish performance/capacity claims before collecting the raw data.

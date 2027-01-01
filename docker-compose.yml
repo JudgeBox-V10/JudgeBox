@@ -55,9 +55,14 @@ services:
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
+    # Bound all worker/compiler/submission descendants in the judge container.
+    pids_limit: 128
+    mem_limit: 768m
     security_opt:
       - no-new-privileges:true
-    networks: [judgebox]
+    # Backend communication is through the shared Unix socket, not TCP.
+    # The daemon and submitted programs have no access to the Compose network.
+    network_mode: none
 
   backend:
     build:
@@ -71,6 +76,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
       JUDGE_SOCKET_PATH: ${JUDGE_SOCKET_PATH:-/run/judgebox/judge.sock}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JUDGEBOX_DEMO_MODE: ${JUDGEBOX_DEMO_MODE:-false}
+      FRONTEND_BIND_ADDRESS: ${FRONTEND_BIND_ADDRESS:-127.0.0.1}
     group_add:
       - "${JUDGE_SOCKET_GID:-10001}"
     volumes:
@@ -106,7 +113,7 @@ services:
     environment:
       BACKEND_PORT: ${BACKEND_PORT:-3000}
     ports:
-      - "${FRONTEND_PORT:-8080}:8080"
+      - "${FRONTEND_BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-8080}:8080"
     depends_on:
       backend:
         condition: service_healthy

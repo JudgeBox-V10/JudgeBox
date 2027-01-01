@@ -118,7 +118,8 @@ bool finishChildren(std::string& error) {
 void internal(EvaluationResult& r,const std::string& message) {
     r.verdict=Verdict::IE;r.status=JobStatus::FAILED;r.message=message;
 }
-EvaluationResult evaluate(Job job,int id,const JudgeConfig& config,bool& reusable) {
+EvaluationResult evaluate(Job job,int id,const JudgeConfig& config,bool& reusable,
+                          const std::function<bool(JobStatus)>& progress) {
     EvaluationResult r;r.jobId=job.id;r.workerId=id;
     const auto start=WatchdogClock::now();
     std::string error;
@@ -133,7 +134,10 @@ EvaluationResult evaluate(Job job,int id,const JudgeConfig& config,bool& reusabl
             workspace=true;
             auto jobConfig=config;
             if(job.compileTimeoutMs)jobConfig.compileTimeoutMs=*job.compileTimeoutMs;
+            if (!progress(JobStatus::COMPILING)) throw std::runtime_error("Cannot report compilation status.");
             r.compilation=compile(job,jobConfig);
+            if (r.compilation.status==CompilationStatus::SUCCESS && !progress(JobStatus::RUNNING))
+                throw std::runtime_error("Cannot report execution status.");
             std::vector<TestCase> cases = job.testCases;
             if (cases.empty()) cases.push_back({job.input, job.expectedOutput});
             bool first = true;
@@ -171,17 +175,27 @@ EvaluationResult evaluate(Job job,int id,const JudgeConfig& config,bool& reusabl
                     aggregateRank = rank(testResult.verdict);
                     r.verdict = testResult.verdict;
                 }
-                // Preserve verdict/metrics for every case without multiplying
-                // potentially large captured output in the worker IPC result.
-                testResult.execution.stdoutData.clear();
-                testResult.execution.stderrData.clear();
+                // Keep diagnostic previews for every case without multiplying
+                // potentially large outputs in the bounded worker/socket frame.
+                // Verdict comparison above always uses the full captured output.
+                constexpr std::size_t previewBytes = 4096;
+                if (testResult.execution.stdoutData.size() > previewBytes) {
+                    testResult.execution.stdoutData.resize(previewBytes);
+                    testResult.execution.stdoutTruncated = true;
+                }
+                if (testResult.execution.stderrData.size() > previewBytes) {
+                    testResult.execution.stderrData.resize(previewBytes);
+                    testResult.execution.stderrTruncated = true;
+                }
+                // Preserve internal error information for the first failing case.
+                if (testResult.verdict == Verdict::IE && r.message.empty())
+                    r.message = testResult.execution.errorMessage;
                 testResult.execution.errorMessage.clear();
                 r.testCaseResults.push_back(std::move(testResult));
             }
             r.status = r.verdict == Verdict::IE ? JobStatus::FAILED : JobStatus::COMPLETED;
-            if (r.verdict == Verdict::IE)
-                r.message = !r.compilation.errorMessage.empty() ? r.compilation.errorMessage :
-                    (r.testCaseResults.empty() ? "Evaluation failed." : r.testCaseResults.front().execution.errorMessage);
+            if (r.verdict == Verdict::IE && r.message.empty())
+                r.message = !r.compilation.errorMessage.empty() ? r.compilation.errorMessage : "Evaluation failed.";
         }
     } catch(const std::exception& e) {internal(r,std::string("Evaluation exception: ")+e.what());}
     // Also handle partial workspace creation where rollback reported failure.
@@ -193,6 +207,18 @@ EvaluationResult evaluate(Job job,int id,const JudgeConfig& config,bool& reusabl
     }
     r.totalTimeMs=elapsedMilliseconds(start);
     return r;
+}
+bool sendProgress(int fd,int workerId,const std::string& id,JobStatus state,const JudgeConfig& config) {
+    EvaluationResult status;status.jobId=id;status.workerId=workerId;status.status=state;
+    IPCBuffer buffer;buffer.maxFrameBytes=config.maxIpcMessageBytes;
+    IPCMessage message{MessageType::STATUS,{}};
+    std::string error;
+    if(!serializeResult(status,message.payload,error)||!encodeMessage(message,buffer,error))return false;
+    for(;;) {
+        auto sent=sendMessage(fd,buffer,error);
+        if(sent==IPCStatus::SUCCESS)return true;
+        if(sent!=IPCStatus::WOULD_BLOCK||!waitReady(fd,POLLOUT))return false;
+    }
 }
 bool sendResult(int fd,EvaluationResult result,const JudgeConfig& config) {
     IPCBuffer buffer;buffer.maxFrameBytes=config.maxIpcMessageBytes;
@@ -240,7 +266,10 @@ bool sendResult(int fd,EvaluationResult result,const JudgeConfig& config) {
         Job job;
         if(frame.type!=MessageType::JOB||!deserializeJob(frame.payload,job,error)||job.id.empty())_exit(3);
         bool reusable=true;
-        auto result=evaluate(std::move(job),id,config,reusable);
+        const auto jobId=job.id;
+        auto result=evaluate(std::move(job),id,config,reusable,[&](JobStatus state){
+            return sendProgress(resultFd,id,jobId,state,config);
+        });
         if(!sendResult(resultFd,std::move(result),config))_exit(4);
         if(!reusable)_exit(5);
     }
@@ -294,20 +323,34 @@ WorkerInfo* WorkerPool::findWorker(int id) {
 }
 const std::vector<WorkerInfo>& WorkerPool::getWorkers()const{return workers;}
 
-IPCStatus WorkerPool::receiveResult(int id,EvaluationResult& result,std::string& error) {
+IPCStatus WorkerPool::receiveResult(int id,EvaluationResult& result,std::string& error,
+                                      const ProgressHandler& onProgress) {
     error.clear();auto* w=findWorker(id);
     if(!w){error="Unknown worker.";return IPCStatus::ERROR;}
     if(w->resultReadFd<0)return IPCStatus::CLOSED;
-    auto index=static_cast<std::size_t>(w-workers.data());IPCMessage frame;
-    auto status=receiveMessage(w->resultReadFd,incoming[index],frame,error);
-    if(status==IPCStatus::CLOSED||status==IPCStatus::ERROR)closeFd(w->resultReadFd);
-    if(status!=IPCStatus::SUCCESS)return status;
-    if(frame.type!=MessageType::RESULT||!deserializeResult(frame.payload,result,error)||
-       result.workerId!=w->id||result.jobId.empty()||
-       (result.status!=JobStatus::COMPLETED&&result.status!=JobStatus::FAILED)||result.verdict==Verdict::PENDING) {
-        error="Invalid worker result frame.";closeFd(w->resultReadFd);return IPCStatus::ERROR;
+    auto index=static_cast<std::size_t>(w-workers.data());
+    for (;;) {
+        IPCMessage frame;
+        auto status=receiveMessage(w->resultReadFd,incoming[index],frame,error);
+        if(status==IPCStatus::CLOSED||status==IPCStatus::ERROR)closeFd(w->resultReadFd);
+        if(status!=IPCStatus::SUCCESS)return status;
+        if(!deserializeResult(frame.payload,result,error)||result.workerId!=w->id||result.jobId.empty()) {
+            error="Invalid worker result frame.";closeFd(w->resultReadFd);return IPCStatus::ERROR;
+        }
+        if(frame.type==MessageType::STATUS && result.verdict==Verdict::PENDING &&
+           (result.status==JobStatus::COMPILING||result.status==JobStatus::RUNNING) &&
+           w->currentJobId==result.jobId) {
+            if(onProgress && !onProgress(result.jobId,result.status,error)) {
+                closeFd(w->resultReadFd);return IPCStatus::ERROR;
+            }
+            continue; // Status frames precede the final result on the same pipe.
+        }
+        if(frame.type!=MessageType::RESULT||
+           (result.status!=JobStatus::COMPLETED&&result.status!=JobStatus::FAILED)||result.verdict==Verdict::PENDING) {
+            error="Invalid worker result frame.";closeFd(w->resultReadFd);return IPCStatus::ERROR;
+        }
+        return IPCStatus::SUCCESS;
     }
-    return IPCStatus::SUCCESS;
 }
 bool WorkerPool::checkWorkers(std::string& error) {
     error.clear();bool healthy=true;

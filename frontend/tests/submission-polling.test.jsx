@@ -29,6 +29,16 @@ describe("submission status polling", () => {
     expect(hook.current.polling).toBe(false);
   });
 
+  it("retries a pending final result without polling terminal status again", async () => {
+    status.mockResolvedValue(reply("COMPLETED"));
+    result.mockResolvedValueOnce({ result: { pending: true } }).mockResolvedValueOnce({ result: finalResult });
+    const { result: hook } = renderHook(() => useSubmissionPolling(id, 10));
+    await waitFor(() => expect(hook.current.result).toEqual(finalResult));
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(result).toHaveBeenCalledTimes(2);
+    expect(hook.current.polling).toBe(false);
+  });
+
   it("treats FAILED as terminal and loads its public result once", async () => {
     status.mockResolvedValue(reply("FAILED"));
     result.mockResolvedValue({ result: { ...finalResult, submission: { ...finalResult.submission, status: "FAILED", verdict: "CE" } } });

@@ -37,6 +37,63 @@ docker compose exec -T judge test -S /run/judgebox/judge.sock
 
 The final health endpoint checks the backend-to-daemon socket protocol. The socket directory is created in the judge image, owned by the non-root `judgebox` user and group, and has mode `2750`. The daemon binds the socket with `--socket-group` (mode `0660`). The backend runs as the non-root Node user with the configured supplementary group and mounts the shared socket volume read-only.
 
+## Local classroom demonstration (no password required)
+
+For a teacher demonstrating JudgeBox on the Linux machine running Docker,
+keep the existing `.env` and start the stack with demo mode enabled:
+
+```sh
+sudo env JUDGEBOX_DEMO_MODE=true docker compose up -d --build
+```
+
+Open **http://localhost:8080** in a browser on that machine (or inside the
+Ubuntu VM). If already signed in, log out first. On the sign-in screen:
+
+1. Click **Continue as guest student**. Six published beginner C++ problems
+   are automatically created: Sum of Two Numbers, Count Even Numbers, Find
+   the Maximum, Sum of an Array, Count Vowels, and Even or Odd.
+2. Choose Sum of Two Numbers and submit this C++ solution:
+
+   ```cpp
+   #include <iostream>
+   int main() {
+       int a, b;
+       std::cin >> a >> b;
+       std::cout << a + b << '\n';
+   }
+   ```
+
+   The real judge daemon runs the public sample and hidden tests. Inspect
+   the result and submission history.
+3. Click **Exit demo**, then **Open demo instructor workspace**. Open
+   **Submission review** to inspect the guest's code, verdict, elapsed time,
+   memory and per-test results. Refresh if judging is still in progress.
+4. In **Problem management**, create a problem, enter its statement and
+   sample, save it, add hidden cases and publish it. Exit the instructor
+   demo and open a new guest session to try the new problem.
+
+Guest sessions have separate accounts and their submissions remain in
+the demonstration set. They do not appear on the ordinary leaderboard.
+Each newly opened guest session has a fresh identity; the demo instructor
+can still review prior guest submissions. Demo data persists in the
+existing PostgreSQL volume. Regular instructors use the separate
+**Instructor sign-in** and can click **Load starter problems** to populate
+their own problem library; reloading the starter set never overwrites
+existing problems.
+
+Password-free instructor access is deliberately disabled by default.
+Enable it only for a trusted, local demonstration; never expose it to a
+public network or reverse proxy. Compose binds the frontend to
+`127.0.0.1` by default, and the demo API also checks that its configured
+bind address and CORS origin are loopback. To disable demo access again:
+
+```sh
+sudo env JUDGEBOX_DEMO_MODE=false docker compose up -d
+```
+
+For an intentional network/cloud deployment, leave demo mode disabled and
+configure a suitable frontend bind address and HTTPS origin.
+
 ## Submit a sample C++ program
 
 Registration creates student accounts. For a fresh local deployment, create an instructor account by registering it first, then promote that account as the database operator. This is an explicit bootstrap step; the deployment does not ship default credentials.
@@ -115,3 +172,6 @@ docker compose up -d --build
 ```
 
 To permanently delete the database and socket volumes, run `docker compose down -v`. **This deletes persistent database data and cannot be undone.**
+
+For the five-verdict smoke test, evaluation feedback details, and remaining D1
+acceptance checks, see [Evaluation and D1 verification](evaluation-verification.md).
