@@ -25,7 +25,7 @@ app.use(
 // supports up to 1 MiB. Keep the normal API request limit for other routes.
 const standardJson = express.json({ limit: env.bodyLimit });
 const isTestCaseWrite = (req) => ["POST", "PATCH"].includes(req.method)
-  && /^\/api\/(?:problems\/[^/]+\/testcases|testcases\/[^/]+)$/.test(req.path);
+  && /^\/api\/(?:problems\/[^/]+\/testcases|testcases\/[^/]+)\/?$/i.test(req.path);
 app.use((req, res, next) => isTestCaseWrite(req) ? next() : standardJson(req, res, next));
 
 // Shared cookie parsing for all protected routes.

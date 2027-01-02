@@ -11,6 +11,7 @@ export function AuthProvider({ children }) {
   const refresh = useCallback(async (signal) => {
     try {
       const data = await authApi.me({ signal });
+      if (signal?.aborted) return;
       setUser(data?.user ?? null);
       setSessionError("");
     } catch (error) {
