@@ -5,6 +5,9 @@ function metric(value) {
   const n = Number(value);
   return Number.isSafeInteger(n) && n >= 0 ? n : null;
 }
+function redactPaths(text) {
+  return text.replace(/(?:[A-Za-z]:)?\/(?:[^\s'"`<>:]+\/)*[^\s'"`<>:]*/g, "[path]");
+}
 function compilerFeedback(text) {
   if (typeof text !== "string") return null;
   // GCC's source.cpp error lines provide actionable line/column feedback.
@@ -13,7 +16,7 @@ function compilerFeedback(text) {
   for (const line of text.slice(0, 65536).split(/\r?\n/)) {
     const match = line.match(/(?:^|\/)source\.cpp:(\d+)(?::(\d+))?:\s*(?:fatal )?error:\s*(.*)$/);
     if (!match) continue;
-    const clean = match[3].replace(/(?:[A-Za-z]:)?\/(?:[^\s'"`<>:]+\/)*[^\s'"`<>:]*/g, "[path]").slice(0, 300);
+    const clean = redactPaths(match[3]).slice(0, 300);
     messages.push(`Line ${match[1]}${match[2] ? ":" + match[2] : ""}: ${clean}`);
     if (messages.length === 8) break;
   }
@@ -34,6 +37,14 @@ function publicTestResult(row) {
       expectedTruncated: row.public_expected_truncated === true,
       actualTruncated: row.public_actual_truncated === true,
     };
+  }
+  // This is a bounded preview of stderr, not a trusted stack trace.
+  // Only the repository-selected public (or instructor-owned) row can supply it.
+  if (typeof row.public_runtime_feedback === "string" && row.public_runtime_feedback.length &&
+      typeof row.public_runtime_truncated === "boolean") {
+    test.runtimeFeedback = redactPaths(row.public_runtime_feedback.slice(0,4096))
+      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
+    test.runtimeFeedbackTruncated = row.public_runtime_truncated || row.public_runtime_feedback.length > 4096;
   }
   const diagnostic = row.verdict === "CE" ? compilerFeedback(row.public_compiler_feedback) : null;
   if (diagnostic) test.compilationFeedback = diagnostic;

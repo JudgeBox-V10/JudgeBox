@@ -51,7 +51,11 @@ jobs:
 
       - name: Validate and build Docker Compose deployment
         run: |
+          umask 077
           cp .env.example .env
+          db_password="$(openssl rand -hex 24)"
+          jwt_secret="$(openssl rand -hex 32)"
+          sed -i -e "s/replace-with-a-random-password/$db_password/g" -e "s/replace-with-at-least-32-random-bytes/$jwt_secret/g" .env
           docker compose config --quiet
           docker compose build
 
@@ -73,6 +77,15 @@ jobs:
           trap cleanup EXIT
           JUDGEBOX_DEMO_MODE=true docker compose up -d
           node scripts/demo-smoke.js
+          curl --fail --silent --show-error http://127.0.0.1:8080/ > /dev/null
+          count_submissions() {
+            docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "SELECT count(*) FROM submissions"'
+          }
+          before="$(count_submissions)"
+          test "$before" -ge 5
+          docker compose restart postgres backend
+          curl --retry 20 --retry-all-errors --retry-delay 2 --fail --silent --show-error http://127.0.0.1:8080/api/health/ready
+          test "$(count_submissions)" = "$before"
 
       - name: Install backend dependencies
         working-directory: backend

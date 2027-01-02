@@ -103,6 +103,7 @@ test('demo roles, starter pack, submission review and classroom isolation on Pos
     assert.equal(detail.testResults.find(t=>t.test===2).feedback.actual,'30\n');
     assert.equal(detail.testResults.find(t=>t.test===2).cpuTimeMs,1);
     const publicResult = await createSubmissionStatusService({submissionRepository:repo,resultRepository:createResultRepository(pool)}).getResult(submission.id,g.id);
+    assert.equal(publicResult.submission.sourceCode,sourceCode);
     assert.equal(publicResult.testResults.length,1);
     assert.equal(publicResult.testResults[0].feedback.actual,'5\n');
     assert.equal(publicResult.testResults[0].feedback.expected,'5\n');
@@ -112,6 +113,32 @@ test('demo roles, starter pack, submission review and classroom isolation on Pos
     await regular.get('/api/instructor/submissions/'+submission.id).expect(404);
     assert.equal((await regular.get('/api/instructor/submissions').expect(200)).body.pagination.total,0);
     await guest.get('/api/instructor/submissions/'+submission.id).expect(403);
+    // Only stderr from a public snapshot may be returned to a student.
+    const {submission:runtime}=await repo.create({userId:g.id,problemId:problem.id,sourceCode:'int main(){return 1;}'});
+    await pool.query("UPDATE submissions SET status='COMPLETED',verdict='RE',passed_test_count=0,failed_test_count=5,completed_at=NOW() WHERE id=$1",[runtime.id]);
+    await pool.query("INSERT INTO evaluation_results (submission_id,test_case_id,problem_id,verdict,runtime_diagnostics,stderr_preview_truncated) SELECT submission_id,test_case_id,problem_id,'RE',CASE WHEN is_hidden THEN 'hidden stderr sentinel' ELSE 'public stderr' END,FALSE FROM submission_test_cases WHERE submission_id=$1",[runtime.id]);
+    const publicRuntime=await createSubmissionStatusService({submissionRepository:repo,resultRepository:createResultRepository(pool)}).getResult(runtime.id,g.id);
+    assert.equal(publicRuntime.testResults.length,1);
+    assert.equal(publicRuntime.testResults[0].runtimeFeedback,'public stderr');
+    assert.ok(!JSON.stringify(publicRuntime).includes('hidden stderr sentinel'));
+    // Compiler feedback is submission-wide, even if every test is hidden.
+    // Hidden case data and another user's source remain inaccessible.
+    await pool.query("UPDATE test_cases SET is_hidden=TRUE WHERE problem_id=$1",[problem.id]);
+    const badSource='int main(){missing_name;}';
+    const {submission:bad}=await repo.create({userId:g.id,problemId:problem.id,sourceCode:badSource});
+    await pool.query("UPDATE submissions SET status='COMPLETED',verdict='CE',passed_test_count=0,failed_test_count=5,completed_at=NOW() WHERE id=$1",[bad.id]);
+    await pool.query("INSERT INTO evaluation_results (submission_id,test_case_id,problem_id,verdict,compiler_diagnostics) SELECT submission_id,test_case_id,problem_id,'CE',$2 FROM submission_test_cases WHERE submission_id=$1",[bad.id,'/tmp/private/source.cpp:1:12: error: missing_name was not declared']);
+    const resultsService=createSubmissionStatusService({submissionRepository:repo,resultRepository:createResultRepository(pool)});
+    const badResult=await resultsService.getResult(bad.id,g.id);
+    assert.equal(badResult.submission.sourceCode,badSource);
+    assert.equal(badResult.compilationFeedback,'Line 1:12: missing_name was not declared');
+    assert.deepEqual(badResult.testResults,[]);
+    assert.equal(await resultsService.getResult(bad.id,other.id),null);
+    const {createSubmissionHistoryRepository}=require('../src/repositories/submissionHistory.repository');
+    const {createSubmissionHistoryService}=require('../src/services/submissionHistory.service');
+    const history=await createSubmissionHistoryService({repository:createSubmissionHistoryRepository(pool)}).detail(bad.id,g.id);
+    assert.equal(history.compilationFeedback,badResult.compilationFeedback);
+    assert.deepEqual(history.testResults,[]);
     process.env.JUDGEBOX_DEMO_MODE='false';
     await teacher.get('/api/instructor/submissions').expect(401);
     await regular.get('/api/instructor/submissions').expect(200);
