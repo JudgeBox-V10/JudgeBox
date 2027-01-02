@@ -4,9 +4,12 @@ import { UUID_PATTERN } from "../utils/validation.js";
 
 const TERMINAL = new Set(["COMPLETED", "FAILED"]);
 const VALID_STATUS = new Set(["QUEUED", "COMPILING", "RUNNING", "COMPLETED", "FAILED"]);
-const DEFAULT_INTERVAL_MS = Number(import.meta.env.VITE_STATUS_POLL_INTERVAL_MS) || 2500;
+const configuredInterval = Number(import.meta.env.VITE_STATUS_POLL_INTERVAL_MS);
+const DEFAULT_INTERVAL_MS = Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : 2500;
+const sameId = (actual, expected) => typeof actual === "string" && actual.toLowerCase() === expected?.toLowerCase();
 
 export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
+  intervalMs = Number.isFinite(intervalMs) && intervalMs > 0 ? intervalMs : DEFAULT_INTERVAL_MS;
   const [status, setStatus] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
@@ -41,7 +44,7 @@ export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
       try {
         const response = await submissionsApi.status(id, { signal: controller.signal });
         const submission = response?.submission;
-        if (!submission || !VALID_STATUS.has(submission.status) || submission.id !== id) throw new Error("The backend returned an invalid submission status.");
+        if (!submission || !VALID_STATUS.has(submission.status) || !sameId(submission.id, id)) throw new Error("The backend returned an invalid submission status.");
         if (!active) return;
         setStatus(submission);
         setError("");
@@ -79,6 +82,7 @@ export function useSubmissionPolling(id, intervalMs = DEFAULT_INTERVAL_MS) {
         if (!active) return;
         const publicResult = response?.result;
         if (!publicResult || typeof publicResult.pending !== "boolean") throw new Error("The backend returned an invalid evaluation result.");
+        if (!publicResult.pending && !sameId(publicResult.submission?.id, id)) throw new Error("Result belongs to a different submission.");
         if (publicResult.pending) {
           scheduleResultRetry("The final result is still being prepared.");
           return;

@@ -1,4 +1,4 @@
-const { publicTestResult } = require("./evaluationFeedback");
+const { publicTestResult, compilerFeedback } = require("./evaluationFeedback");
 const { summarizeResults } = require("./resultSummary");
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const VERDICTS=new Set(["AC","WA","CE","TLE","RE","IE"]);
@@ -22,7 +22,7 @@ function createSubmissionHistoryService({repository}) {
    const rows=await repository.listTestResultsForOwnedSubmission(id,userId);
    const testResults=rows.map((r,i)=>publicTestResult({...r,test:Number(r.position)||i+1}));
    return {id:s.id,problemId:s.problemId,problemTitle:s.problemTitle,sourceCode:s.sourceCode,language:s.language,status:s.status,verdict:s.verdict,submittedAt:s.submittedAt,completedAt:s.completedAt,
-    summary:summarizeResults(s,testResults),testResults};
+    compilationFeedback:s.verdict==="CE"?compilerFeedback(s.compiler_feedback):null,summary:summarizeResults(s,testResults),testResults};
   },
   async testResults(id,userId){const result=await this.detail(id,userId);return result?{submissionId:result.id,testResults:result.testResults}:null;}
  };

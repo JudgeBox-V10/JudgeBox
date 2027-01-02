@@ -30,4 +30,15 @@ describe("submission page integration", () => {
     await waitFor(() => expect(status).toHaveBeenCalledWith(submissionId, expect.objectContaining({ signal: expect.any(AbortSignal) })));
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ problemId, sourceCode: expect.stringContaining("int main"), idempotencyKey: expect.any(String) }));
   });
+  it("shows the submitted code and compiler location directly on the completed guest receipt", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ user: { id: "guest-1", name: "Guest", role: "student", demo: true } }) }));
+    status.mockResolvedValue({ submission: { id: submissionId, problemId, status: "COMPLETED", verdict: "CE" } });
+    result.mockResolvedValue({ result: { pending: false, submission: { id: submissionId, verdict: "CE", sourceCode: "int main(){\nmissing_name;\n}" }, compilationFeedback: "Line 2:1: missing_name was not declared", summary: { totalTests: 5, passedTests: 0 }, testResults: [] } });
+    render(<AuthProvider><MemoryRouter initialEntries={[`/submissions/${submissionId}`]}><AppRoutes /></MemoryRouter></AuthProvider>);
+    expect(await screen.findByRole("heading", { name: "Submitted source code" })).toBeTruthy();
+    expect(screen.getByText("missing_name;").closest("[data-line]").classList.contains("source-line-error")).toBe(true);
+    expect(screen.getByRole("button",{name:"Line 2:1: missing_name was not declared"})).toBeTruthy();
+    expect(screen.getByRole("heading",{name:"Compilation Error"})).toBeTruthy();
+  });
+
 });

@@ -65,7 +65,9 @@ function createInstructorRouter({ pool, authenticate, starterLoader = loadStarte
         LEFT(stc.input,4096) AS public_input, LEFT(stc.expected_output,4096) AS public_expected,
         char_length(stc.input)>4096 AS public_input_truncated, char_length(stc.expected_output)>4096 AS public_expected_truncated,
         CASE WHEN er.stdout_preview_truncated IS NOT NULL THEN LEFT(er.actual_output,4096) END AS public_actual,
-        er.stdout_preview_truncated AS public_actual_truncated,
+        CASE WHEN er.stdout_preview_truncated IS NOT NULL THEN er.stdout_preview_truncated OR char_length(er.actual_output)>4096 END AS public_actual_truncated,
+        CASE WHEN er.stderr_preview_truncated IS NOT NULL THEN LEFT(er.runtime_diagnostics,4096) END AS public_runtime_feedback,
+        CASE WHEN er.stderr_preview_truncated IS NOT NULL THEN er.stderr_preview_truncated OR char_length(er.runtime_diagnostics)>4096 END AS public_runtime_truncated,
         CASE WHEN er.verdict='CE' THEN er.compiler_diagnostics END AS public_compiler_feedback
         FROM evaluation_results er JOIN submissions s ON s.id=er.submission_id
         JOIN problems p ON p.id=s.problem_id

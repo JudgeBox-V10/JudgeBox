@@ -5,25 +5,28 @@
 Install Docker Engine or Docker Desktop with the Docker Compose v2 plugin. From the repository root, create a local environment file and replace the placeholder secrets:
 
 ```sh
-cp .env.example .env
+test -e .env || cp .env.example .env
+chmod 600 .env
+openssl rand -hex 24 # use this as POSTGRES_PASSWORD and in DATABASE_URL
+openssl rand -hex 32 # use this as JWT_SECRET
 ```
 
-Set `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`. Keep `DATABASE_URL` synchronized with those values and use a `JWT_SECRET` of at least 32 bytes. `FRONTEND_PORT` is the only published application port. `BACKEND_PORT` is internal to Compose. Keep `JUDGE_SOCKET_PATH` at `/run/judgebox/judge.sock` so it matches the mounted socket volume. `JUDGE_SOCKET_GID` must match the judge image build argument; its default is `10001`. `CORS_ORIGIN` should match the browser origin, defaulting to `http://localhost:8080`.
+Edit `.env` with a text editor; keep each variable on one line. Production startup rejects unchanged example secrets and checks that the migration connection matches the PostgreSQL settings. Set `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD`. Keep `DATABASE_URL` synchronized with those values and use a `JWT_SECRET` of at least 32 bytes. `FRONTEND_PORT` is the only published application port. `BACKEND_PORT` is internal to Compose. Keep `JUDGE_SOCKET_PATH` at `/run/judgebox/judge.sock` so it matches the mounted socket volume. `JUDGE_SOCKET_GID` must match the judge image build argument; its default is `10001`. `CORS_ORIGIN` should match the browser origin, defaulting to `http://localhost:8080`.
 
 The frontend uses relative `/api` URLs. Nginx forwards those requests to the backend service, so no development API URL is baked into the production bundle.
 
 ## Build and start
 
 ```sh
-docker compose config
+docker compose config --quiet
 docker compose build
 docker compose up -d
 docker compose ps
 ```
 
-The `postgres` service reports healthy after `pg_isready`. The one-shot `migrate` service waits for PostgreSQL and applies the existing checksummed migrations. The judge service waits for migrations and reports healthy after its Unix socket exists. The backend waits for migrations, PostgreSQL, and the judge socket; its health check calls `/api/health/judge`, which verifies the daemon using the existing socket protocol. The frontend waits for that backend health check.
+The `postgres` service reports healthy after `pg_isready`. The one-shot `migrate` service waits for PostgreSQL and applies the existing checksummed migrations. The judge service waits for migrations and reports healthy after its Unix socket exists. The backend waits for migrations, PostgreSQL, and the judge socket; its health check calls `/api/health/ready`, which verifies PostgreSQL and the daemon using the existing socket protocol. The frontend waits for that backend health check.
 
-Only the frontend port is published. PostgreSQL, backend, and judge have no host ports and use the private Compose network. PostgreSQL stores its data in the named `judgebox_postgres` volume.
+Only the frontend port is published. PostgreSQL and backend have no host ports and use the private Compose network; the judge has no network at all. The frontend binds to loopback by default. Nginx resolves the backend service again after a container restart, overwrites forwarded IPs and passes them to the private backend; the backend trusts only the one configured frontend proxy. PostgreSQL stores its data in the named `judgebox_postgres` volume.
 
 ## Verify connectivity
 
@@ -31,11 +34,12 @@ Only the frontend port is published. PostgreSQL, backend, and judge have no host
 curl -fsS http://localhost:8080/
 curl -fsS http://localhost:8080/api/health
 curl -fsS http://localhost:8080/api/health/judge
+curl -fsS http://localhost:8080/api/health/ready
 docker compose exec -T postgres pg_isready -U judgebox_app -d judgebox
 docker compose exec -T judge test -S /run/judgebox/judge.sock
 ```
 
-The final health endpoint checks the backend-to-daemon socket protocol. The socket directory is created in the judge image, owned by the non-root `judgebox` user and group, and has mode `2750`. The daemon binds the socket with `--socket-group` (mode `0660`). The backend runs as the non-root Node user with the configured supplementary group and mounts the shared socket volume read-only.
+The judge endpoint checks the socket protocol; readiness additionally requires a database query. The socket directory is created in the judge image, owned by the non-root `judgebox` user and group, and has mode `2750`. The daemon binds the socket with `--socket-group` (mode `0660`). The backend runs as the non-root Node user with the configured supplementary group and mounts the shared socket volume read-only.
 
 ## Local classroom demonstration (no password required)
 
@@ -175,3 +179,9 @@ To permanently delete the database and socket volumes, run `docker compose down 
 
 For the five-verdict smoke test, evaluation feedback details, and remaining D1
 acceptance checks, see [Evaluation and D1 verification](evaluation-verification.md).
+
+## Troubleshooting migration authentication
+
+If the migration logs report PostgreSQL error `28P01`, confirm that `POSTGRES_PASSWORD` and the password embedded in `DATABASE_URL` match. An existing named volume retains the password it was initialized with; changing `.env` does not change that database account. Recover the original credentials or rotate the role password using an authenticated database administrator. Do not delete the volume to fix authentication unless it is deliberately disposable. Back up existing data first.
+
+The CI workflow generates fresh disposable credentials, runs five real verdict submissions through the frontend, restarts PostgreSQL and backend, checks readiness again and verifies that the stored completed submissions persist.

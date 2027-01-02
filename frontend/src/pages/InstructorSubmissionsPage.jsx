@@ -5,7 +5,7 @@ import { instructorApi } from "../api/instructor.js";
 import LoadingState from "../components/LoadingState.jsx";
 import ErrorState from "../components/ErrorState.jsx";
 import EmptyState from "../components/EmptyState.jsx";
-import EvaluationResult from "../components/EvaluationResult.jsx";
+import EvaluationResult, { SubmittedCode } from "../components/EvaluationResult.jsx";
 
 const verdicts = {AC:"Accepted",WA:"Wrong answer",CE:"Compilation error",TLE:"Time limit exceeded",RE:"Runtime error",IE:"Internal error"};
 const date = value => value && !Number.isNaN(new Date(value).getTime()) ? new Date(value).toLocaleString() : "—";
@@ -63,8 +63,7 @@ function ReviewDetail({ id }) {
   return <main className="page-main"><Link to="/instructor/submissions" className="back-link">← Submission review</Link>
     {loading ? <LoadingState label="Loading submission…" /> : error || !data ? <ErrorState title="Submission unavailable" message={error||"Submission not found."} onRetry={()=>setRefresh(v=>v+1)}/> : <>
       <header className="hero-row"><div><p className="eyebrow">Evaluation review</p><h1>{data.problemTitle}</h1><p className="lead">{data.studentName} · {date(data.submittedAt)}</p><Verdict submission={data}/></div><button className="button button-secondary" onClick={()=>setRefresh(v=>v+1)}>Refresh result</button></header>
-      {data.status==="COMPLETED"||data.status==="FAILED" ? <EvaluationResult result={{pending:false,submission:data,summary:data.summary,testResults:data.testResults}} instructor/> : <p className="notice notice-warn">Evaluation is not finished yet. Refresh to check again.</p>}
-      <section className="history-results"><h2>Submitted source code</h2><pre><code>{data.sourceCode}</code></pre></section>
+      {data.status==="COMPLETED"||data.status==="FAILED" ? <EvaluationResult result={{pending:false,submission:data,summary:data.summary,testResults:data.testResults}} instructor/> : <><p className="notice notice-warn">Evaluation is not finished yet. Refresh to check again.</p><SubmittedCode sourceCode={data.sourceCode}/></>}
 
     </>}
   </main>;

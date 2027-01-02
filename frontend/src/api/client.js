@@ -33,7 +33,8 @@ export async function request(path, options = {}) {
 
   let data = null;
   if (response.status !== 204) {
-    try { data = await response.json(); } catch {
+    try { data = await response.json(); } catch (error) {
+      if (options.signal?.aborted || error?.name === "AbortError") throw error;
       if (response.ok) throw new ApiError("The backend returned an unreadable response.", { status: response.status, code: "INVALID_RESPONSE" });
     }
   }
@@ -44,7 +45,7 @@ export async function request(path, options = {}) {
       window.dispatchEvent(new Event("judgebox:session-expired"));
     }
     const serverCode = typeof data?.error?.code === "string" ? data.error.code : "REQUEST_FAILED";
-    const serverMessage = typeof data?.error?.message === "string" && data.error.message.length <= 400 ? data.error.message : "";
+    const serverMessage = typeof data?.error?.message === "string" && data.error.message.length <= 400 ? data.error.message : typeof data?.message === "string" && data.message.length <= 400 ? data.message : "";
     const message = response.status >= 500
       ? "JudgeBox is temporarily unavailable. Please try again."
       : serverMessage || "The request could not be completed.";

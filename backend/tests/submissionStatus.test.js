@@ -79,3 +79,29 @@ test("public result repository rejects unsafe PostgreSQL bigint metrics", async 
     { test: 2, verdict: "TLE", executionTimeMs: null, memoryBytes: null },
   ]);
 });
+
+test("terminal owner receives immutable source and compilation feedback even with no public cases", async () => {
+  const source = "int main() {\nmissing_name;\n}";
+  const service = setup({ ...row, status: "COMPLETED", verdict: "CE", source_code: source, language: "cpp",
+    passed_test_count: 0, failed_test_count: 3,
+    compiler_feedback: "/tmp/private/source.cpp:2:1: error: missing_name was not declared\n/private/header.h:1: error: secret" });
+  const result = await service.getResult(id, "student-1");
+  assert.equal(result.submission.sourceCode, source);
+  assert.equal(result.compilationFeedback, "Line 2:1: missing_name was not declared");
+  assert.deepEqual(result.testResults, []);
+  assert.equal(result.summary.totalTests, 3);
+  assert.ok(!JSON.stringify(result).includes("/tmp/private"));
+  assert.equal(await service.getResult(id, "student-2"), null);
+  assert.equal("sourceCode" in await service.getStatus(id, "student-1"), false);
+});
+
+test("owner result forwards only explicitly selected bounded public stderr", async () => {
+  const { publicTestResult } = require("../src/services/evaluationFeedback");
+  const selected = publicTestResult({ position: 1, verdict: "RE", public_runtime_feedback: "bad input at /tmp/private/file",
+    public_runtime_truncated: true, runtime_diagnostics: "hidden secret" });
+  const result = await setup({ ...row, status: "COMPLETED", verdict: "RE" }, [selected]).getResult(id, "student-1");
+  assert.equal(result.testResults[0].runtimeFeedback, "bad input at [path]");
+  assert.equal(result.testResults[0].runtimeFeedbackTruncated, true);
+  assert.ok(!JSON.stringify(result).includes("hidden secret"));
+  assert.ok(!("runtimeFeedback" in publicTestResult({position: 2, verdict: "RE", public_runtime_feedback: "legacy ambiguous stderr"})));
+});

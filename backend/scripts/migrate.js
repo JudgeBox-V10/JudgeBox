@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { getPool, closePool } = require('../src/config/database');
+const { getPool, closePool, loadDatabaseEnv } = require('../src/config/database');
 
 async function applyMigrations(pool, directory = path.resolve(__dirname, '../../database/migrations')) {
   const files = (await fs.readdir(directory)).filter(name => name.endsWith('.sql')).sort();
@@ -47,6 +47,9 @@ async function applyMigrations(pool, directory = path.resolve(__dirname, '../../
 if (require.main === module) {
   (async () => {
     try {
+      loadDatabaseEnv();
+      try { require('../src/config/deployment').validateProductionConfig(); }
+      catch (error) { console.error('Migration configuration:', error.message); process.exitCode = 1; return; }
       console.log('Migrations applied:', await applyMigrations(getPool()));
     } catch (error) {
       console.error('Migration failed:', error.code || error.name);
