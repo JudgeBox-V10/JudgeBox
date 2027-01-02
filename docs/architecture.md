@@ -7,7 +7,7 @@ JudgeBox is an automated programming evaluation system that uses Linux operating
 
 The OS core is implemented in C++17 using POSIX system calls.
 
-Sprint 1 focuses on a standalone terminal-based judge. Backend, database and web interface integration will follow in later sprints.
+The following describes the standalone OS core originally established in Sprint 1. The current integrated stack adds React/Nginx, Express and PostgreSQL. The browser talks only to the backend, which stores immutable submission snapshots and results and communicates with the C++ daemon over a Unix domain socket. See the full [README](../README.md) and [evaluation verification](evaluation-verification.md).
 
 ## 2. System Architecture
 

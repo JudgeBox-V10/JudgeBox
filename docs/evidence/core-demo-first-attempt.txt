@@ -1,0 +1,36 @@
+Command: python3 scripts/demo-core.py (Ubuntu 24.04)
+Exit code: 1
+Welcome to JudgeBox
+Commands:
+  help                                      Show commands
+  submit <source.cpp> <input-file|-> <expected-file|->
+                                            Queue controlled C++ submission
+  status <id>                               Show last confirmed status
+  result <id> [--output]                    Show result, optionally stdout/stderr
+  queue                                     Show waiting queue and next ID
+  workers                                   Show worker availability
+  config                                    Show active settings
+  exit                                      Request controlled shutdown
+Quote paths containing spaces. '-' means explicitly empty data.
+Submission accepted. Submission ID: job-372-1
+Status: QUEUED
+Result not yet available. Status: QUEUED
+Submission ID: job-372-1
+Worker ID: 1
+Status: FAILED
+Verdict: IE (INTERNAL ERROR)
+Compilation: Not started
+Execution: Not started
+Execution Time: unavailable
+CPU Time: unavailable
+Peak Memory: unavailable
+Total Time: 30 ms
+Exit Code: unavailable
+Termination Signal: unavailable
+Detail: Workspace setup: Workspace root must be owned by the effective user and not writable by others.
+Traceback (most recent call last):
+  File "<worktree>/scripts/demo-core.py", line 60, in <module>
+    main()
+  File "<worktree>/scripts/demo-core.py", line 45, in main
+    raise RuntimeError('Unexpected verdict')
+RuntimeError: Unexpected verdict

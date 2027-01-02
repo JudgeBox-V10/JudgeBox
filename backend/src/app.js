@@ -4,6 +4,7 @@ const cors = require("cors");
 const cookieParser = require("cookie-parser");
 
 const env = require("./config/env");
+require("./config/deployment").validateProductionConfig();
 const routes = require("./routes");
 const { createAuthRouter, requireAuth, requireRole } = require("./auth");
 const { getPool } = require("./config/database");
@@ -12,6 +13,8 @@ const errorMiddleware = require("./middleware/error.middleware");
 
 const app = express();
 app.disable('x-powered-by');
+// Compose publishes only Nginx, which overwrites forwarded client IPs.
+if (process.env.TRUST_FRONTEND_PROXY === '1') app.set('trust proxy', 1);
 
 // CORS configuration
 app.use(
@@ -21,8 +24,12 @@ app.use(
   })
 );
 
-// Parse incoming JSON requests with a size limit
-app.use(express.json({ limit: env.bodyLimit }));
+// Test-case payloads have their own bounded parser because each case field
+// supports up to 1 MiB. Keep the normal API request limit for other routes.
+const standardJson = express.json({ limit: env.bodyLimit });
+const isTestCaseWrite = (req) => ["POST", "PATCH"].includes(req.method)
+  && /^\/api\/(?:problems\/[^/]+\/testcases|testcases\/[^/]+)\/?$/i.test(req.path);
+app.use((req, res, next) => isTestCaseWrite(req) ? next() : standardJson(req, res, next));
 
 // Shared cookie parsing for all protected routes.
 app.use(cookieParser());

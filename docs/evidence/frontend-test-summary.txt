@@ -1,0 +1,6 @@
+Command: npm test --prefix frontend (Windows Node.js)
+Exit code: 0
+Output excerpt:
+ Test Files  11 passed (11)
+      Tests  43 passed (43)
+   Duration  32.28s (environment 71%, setup 17%, tests 9%, import 2%, transform 1%)

@@ -92,11 +92,23 @@ std::string SocketHandler::handle(const Request& r){
        daemon.getQueueSnapshot().waiting>=daemon.getQueueSnapshot().capacity)
         return failure(r,"QUEUE_FULL","Submission capacity reached.");
     if(stageFd<0)return failure(r,"INTERNAL_ERROR","Source staging unavailable.");
-    if(r.language!="cpp"||r.sourceCode.empty()||r.sourceCode.size()>config.maxSourceBytes||
-       r.testInput.size()>config.maxInputBytes||r.expectedOutput.size()>config.maxExpectedOutputBytes)
-        return failure(r,"INVALID_REQUEST","Invalid language or submission size.");
+    if(r.language!="cpp"||r.sourceCode.empty()||r.sourceCode.size()>config.maxSourceBytes)
+        return failure(r,"INVALID_REQUEST","Invalid language or source size.");
+    if (!r.testCases.empty()) {
+        if (r.testCases.size() > config.maxTestCases)
+            return failure(r,"INVALID_REQUEST","Test case count exceeds daemon policy.");
+        for (const auto& test : r.testCases) {
+            if (!test.expectedOutput || test.input.size()>config.maxInputBytes ||
+                test.expectedOutput->size()>config.maxExpectedOutputBytes)
+                return failure(r,"INVALID_REQUEST","A test case is missing expected output or exceeds the configured size limit.");
+        }
+    } else if (r.testInput.size()>config.maxInputBytes ||
+               r.expectedOutput.size()>config.maxExpectedOutputBytes) {
+        return failure(r,"INVALID_REQUEST","Single test case exceeds the configured size limit.");
+    }
     Job job=makeDefaultJob(config);
     job.language=r.language;job.input=r.testInput;job.expectedOutput=r.expectedOutput;
+    job.testCases=r.testCases;
     if(!applyLimits(r,config,job))return failure(r,"INVALID_LIMITS","Resource limits exceed daemon policy or are invalid.");
 
     // The external ID is never used as a filesystem component.

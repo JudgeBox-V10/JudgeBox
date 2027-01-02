@@ -1,0 +1,34 @@
+const express = require("express");
+const { requireAuth, requireRole } = require("../auth");
+const { getPool } = require("../config/database");
+const { createSubmissionRepository } = require("../repositories/submission.repository");
+const { createResultRepository } = require("../repositories/result.repository");
+const { createSubmissionService } = require("../services/submission.service");
+const { createSubmissionStatusService } = require("../services/submissionStatus.service");
+const { createSubmissionHistoryRepository } = require("../repositories/submissionHistory.repository");
+const { createSubmissionHistoryService } = require("../services/submissionHistory.service");
+const { createSubmissionHistoryController } = require("../controllers/submissionHistory.controller");
+const { evaluationService: productionEvaluationService } = require("../services/evaluation.service");
+const { createSubmissionController } = require("../controllers/submission.controller");
+const { createSubmissionStatusController } = require("../controllers/submissionStatus.controller");
+function createSubmissionRouter({ pool = { query: (...args) => getPool().query(...args), connect: () => getPool().connect() }, evaluationService = productionEvaluationService, JWT_SECRET = process.env.JWT_SECRET } = {}) {
+  const router = express.Router();
+  const submissionRepository = createSubmissionRepository(pool);
+  const resultRepository = createResultRepository(pool);
+  const service = createSubmissionService({ submissionRepository, evaluationService });
+  const statusService = createSubmissionStatusService({ submissionRepository, resultRepository });
+  const controller = createSubmissionController({ submissionService: service });
+  const statusController = createSubmissionStatusController({ submissionStatusService: statusService });
+  const historyRepository = createSubmissionHistoryRepository(pool);
+  const historyService = createSubmissionHistoryService({ repository: historyRepository });
+  const historyController = createSubmissionHistoryController({ service: historyService });
+  router.post("/", requireAuth(pool, JWT_SECRET), requireRole("student"), controller.create);
+  router.get("/", requireAuth(pool, JWT_SECRET), requireRole("student"), historyController.list);
+  router.get("/:id/status", requireAuth(pool, JWT_SECRET), requireRole("student"), statusController.status);
+  router.get("/:id/result", requireAuth(pool, JWT_SECRET), requireRole("student"), statusController.result);
+  router.get("/:id/tests", requireAuth(pool, JWT_SECRET), requireRole("student"), historyController.testResults);
+  router.get("/:id", requireAuth(pool, JWT_SECRET), requireRole("student"), historyController.detail);
+  return router;
+}
+module.exports = createSubmissionRouter();
+module.exports.createSubmissionRouter = createSubmissionRouter;

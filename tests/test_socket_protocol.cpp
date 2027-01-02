@@ -25,6 +25,16 @@ int main(){
     require(decoded.requestId==submit.requestId&&decoded.submissionId==submit.submissionId&&
             decoded.sourceCode==submit.sourceCode&&decoded.testInput==submit.testInput&&
             decoded.expectedOutput.empty()&&decoded.limits==submit.limits,"submission roundtrip");
+    Request multi=submit;
+    multi.requestId="req-multi";
+    multi.submissionId="job-multi";
+    multi.testCases={{"1","2"},{"2","4"}};
+    const auto multiJson=encodeRequest(multi);
+    require(multiJson.find("\"test_cases\":[")!=std::string::npos,"multi-test JSON encoding");
+    Request multiDecoded;
+    require(decodeRequest(multiJson,multiDecoded,error),"multi-test request decoding");
+    require(multiDecoded.testCases.size()==2&&multiDecoded.testCases[0].input=="1"&&
+            multiDecoded.testCases[1].expectedOutput=="4","multi-test request roundtrip");
     std::string frame;
     require(encodeFrame(json,frame,error),"encode frame");
     require(frame.size()==json.size()+4&&static_cast<unsigned char>(frame[3])==json.size()%256,
@@ -46,6 +56,8 @@ int main(){
     auto reject=[&](const std::string& input,const std::string& code){
         require(!decodeRequest(input,decoded,error)&&error.code==code,"invalid request rejected");
     };
+    reject(R"({"version":1,"type":"SUBMIT_REQUEST","request_id":"r","submission_id":"j","payload":{"language":"cpp","source_code":"x","test_cases":[{"input":"1","expected_output":"1"}],"test_input":"","expected_output":""}})","INVALID_REQUEST");
+    reject(R"({"version":1,"type":"SUBMIT_REQUEST","request_id":"r","submission_id":"j","payload":{"language":"cpp","source_code":"x","test_cases":[]}})","INVALID_REQUEST");
     reject("{","INVALID_MESSAGE");
     reject(R"({"version":1,"version":1})","INVALID_MESSAGE");
     reject(R"({"version":2,"type":"PING","request_id":"r"})","UNSUPPORTED_VERSION");
@@ -71,9 +83,13 @@ int main(){
     result.status=JobStatus::COMPLETED;
     result.verdict=Verdict::AC;
     result.execution.stdoutData=std::string("x")+char(0xff);
+    result.testCaseResults.push_back({0,Verdict::AC,{}});
+    result.testCaseResults.push_back({1,Verdict::WA,{}});
     auto output=resultResponse(decoded,result);
     require(output.find("\"verdict\":\"AC\"")!=std::string::npos&&
             output.find("\"execution_duration_ms\":null")!=std::string::npos&&
-            output.find("\"output_encoding_loss\":true")!=std::string::npos,"result fields and encoding");
+            output.find("\"output_encoding_loss\":true")!=std::string::npos&&
+            output.find("\"test_case_count\":2")!=std::string::npos&&
+            output.find("\"verdict\":\"WA\"")!=std::string::npos,"result fields and encoding");
     std::cout<<"All socket protocol tests passed.\n";
 }

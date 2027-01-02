@@ -1,22 +1,12 @@
 
-# Use a stable Node.js LTS image
 FROM node:24-alpine
-
-# Set working directory
-WORKDIR /app
-
-# Install production dependencies
-COPY package*.json ./
-RUN npm ci --omit=dev
-
-# Copy backend source code
-COPY src ./src
-
-# Run as a non-root user
+ENV NODE_ENV=production
+WORKDIR /app/backend
+COPY backend/package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --chown=node:node backend/src ./src
+COPY --chown=node:node backend/scripts ./scripts
+COPY --chown=node:node database/migrations /app/database/migrations
 USER node
-
-# Backend port
 EXPOSE 3000
-
-# Start the backend
 CMD ["npm", "start"]

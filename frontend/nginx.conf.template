@@ -1,0 +1,23 @@
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    # The backend retains route-specific limits (13 MiB for test-case JSON).
+    client_max_body_size 13m;
+
+    location /api/ {
+        resolver 127.0.0.11 valid=10s ipv6=off;
+        set $backend_upstream backend:${BACKEND_PORT};
+        proxy_pass http://$backend_upstream;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

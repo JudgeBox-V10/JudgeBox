@@ -1,0 +1,29 @@
+Command: make test (Ubuntu 24.04)
+Exit code: 0
+Output excerpt:
+Failed tests: 0
+All process status tests passed.
+Failed tests: 0
+Failed tests: 0
+All comparator tests passed.
+All verdict tests passed.
+All process status tests passed.
+All comparator tests passed.
+All verdict tests passed.
+All cleanup tests passed.
+All job tests passed.
+All job queue tests passed.
+All dispatcher tests passed.
+All configuration tests passed.
+All job status tests passed.
+All CLI tests passed.
+All workspace tests passed.
+All executor tests passed.
+All worker pool tests passed.
+All core integration tests passed.
+Failed tests: 0
+All socket protocol tests passed.
+All socket server tests passed.
+All concurrent socket connection tests passed.
+All socket-to-worker integration tests passed.
+All test suites passed successfully.

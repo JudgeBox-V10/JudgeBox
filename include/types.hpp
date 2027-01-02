@@ -1,9 +1,11 @@
 #ifndef JUDGEBOX_TYPES_HPP
 #define JUDGEBOX_TYPES_HPP
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <optional>
 #include <sys/types.h>
+#include <vector>
 
 namespace judgebox {
 
@@ -76,6 +78,12 @@ namespace judgebox {
 
 
 
+// One trusted test input and its expected output. Limits are inherited from the job.
+   struct TestCase {
+       std::string input;
+       std::optional<std::string> expectedOutput;
+   };
+
 // Represents an individual programming submission
    struct Job {
 
@@ -88,6 +96,9 @@ namespace judgebox {
        std::string input;
 
        std::optional<std::string> expectedOutput;
+
+       // Empty preserves the original single-test input/expectedOutput contract.
+       std::vector<TestCase> testCases;
 
        ResourceLimits limits;
 
@@ -156,6 +167,13 @@ namespace judgebox {
    };
 
 
+// Per-test execution outcome; compilation is shared by the complete job.
+   struct TestCaseResult {
+       std::size_t index = 0;
+       Verdict verdict = Verdict::PENDING;
+       ExecutionResult execution;
+   };
+
 // Complete evaluation result of a submission
    struct EvaluationResult {
 
@@ -174,6 +192,9 @@ namespace judgebox {
        std::optional<std::uint64_t> totalTimeMs;
 
        std::string message;
+
+       // Ordered per-test results; execution mirrors the first case for compatibility.
+       std::vector<TestCaseResult> testCaseResults;
    };
 
 // Information maintained by the daemon about a worker
@@ -216,6 +237,7 @@ namespace judgebox {
        std::uint64_t maxSourceBytes = 1024ULL * 1024;
        std::uint64_t maxInputBytes = 1024ULL * 1024;
        std::uint64_t maxExpectedOutputBytes = 1024ULL * 1024;
+       std::uint64_t maxTestCases = 100;
 
        // Maximum encoded worker IPC frame, including framing bytes.
        std::uint64_t maxIpcMessageBytes = 8ULL * 1024 * 1024;

@@ -195,7 +195,16 @@ bool JudgeDaemon::serviceWorkers(std::string& error) {
         auto* w = pool.findWorker(snapshot.id);
         if (w->resultReadFd >= 0) {
             EvaluationResult result;
-            auto received = pool.receiveResult(w->id, result, detail);
+            // Progress may remain buffered when a worker exits. Reconcile its
+            // assignment before validating that progress or final result.
+            const bool exited = w->pid <= 0;
+            if (exited && w->currentJobId && dispatcher.pendingWorkerId() != w->id)
+                w->status = WorkerStatus::BUSY;
+            auto received = pool.receiveResult(w->id, result, detail,
+                [&](const std::string& id, JobStatus stage, std::string& err) {
+                    return acceptWorkerProgress(w->id, id, stage, err);
+                });
+            if (exited && received != IPCStatus::SUCCESS) w->status = WorkerStatus::STOPPED;
             if (received == IPCStatus::SUCCESS) {
                 const bool exited = w->pid <= 0;
                 if (exited && w->currentJobId &&
