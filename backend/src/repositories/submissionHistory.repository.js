@@ -17,7 +17,12 @@ function createSubmissionHistoryRepository(pool) {
    const {rows}=await pool.query(`SELECT COUNT(*)::int AS total FROM submissions WHERE ${where.join(" AND ")}`,values);return rows[0]?.total||0;
   },
   async getOwnedDetails(id,userId) {
-   const {rows}=await pool.query(`SELECT s.id,s.user_id,p.id AS "problemId",p.title AS "problemTitle",s.source_code AS "sourceCode",s.language,s.status,s.verdict,s.created_at AS "submittedAt",s.completed_at AS "completedAt",s.passed_test_count,s.failed_test_count
+   const {rows}=await pool.query(`SELECT s.id,s.user_id,p.id AS "problemId",p.title AS "problemTitle",s.source_code AS "sourceCode",s.language,s.status,s.verdict,s.created_at AS "submittedAt",s.completed_at AS "completedAt",s.passed_test_count,s.failed_test_count,
+    CASE WHEN s.verdict = 'CE' THEN (
+      SELECT er.compiler_diagnostics FROM evaluation_results er
+      WHERE er.submission_id=s.id AND er.problem_id=s.problem_id AND er.verdict='CE' AND er.compiler_diagnostics IS NOT NULL
+      ORDER BY er.created_at,er.id LIMIT 1
+    ) END AS compiler_feedback
     FROM submissions s JOIN problems p ON p.id=s.problem_id WHERE s.id=$1 AND s.user_id=$2`,[id,userId]);return rows[0]||null;
   },
   async listTestResultsForOwnedSubmission(id,userId) {
@@ -26,7 +31,9 @@ function createSubmissionHistoryRepository(pool) {
     LEFT(stc.input,4096) AS public_input, LEFT(stc.expected_output,4096) AS public_expected,
     char_length(stc.input)>4096 AS public_input_truncated, char_length(stc.expected_output)>4096 AS public_expected_truncated,
     CASE WHEN er.stdout_preview_truncated IS NOT NULL THEN LEFT(er.actual_output,4096) END AS public_actual,
-    er.stdout_preview_truncated AS public_actual_truncated,
+    CASE WHEN er.stdout_preview_truncated IS NOT NULL THEN er.stdout_preview_truncated OR char_length(er.actual_output)>4096 END AS public_actual_truncated,
+        CASE WHEN er.stderr_preview_truncated IS NOT NULL THEN LEFT(er.runtime_diagnostics,4096) END AS public_runtime_feedback,
+        CASE WHEN er.stderr_preview_truncated IS NOT NULL THEN er.stderr_preview_truncated OR char_length(er.runtime_diagnostics)>4096 END AS public_runtime_truncated,
     CASE WHEN er.verdict='CE' THEN er.compiler_diagnostics END AS public_compiler_feedback
     FROM evaluation_results er JOIN test_cases tc ON tc.id=er.test_case_id AND tc.problem_id=er.problem_id
     JOIN submissions s ON s.id=er.submission_id

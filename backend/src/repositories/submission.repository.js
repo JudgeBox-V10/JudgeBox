@@ -63,8 +63,18 @@ function createSubmissionRepository(pool) {
         throw error;
       } finally { client.release(); }
     },
-    async getOwned(submissionId, userId) {
-      const { rows } = await pool.query("SELECT id, user_id, problem_id, status, verdict, created_at, completed_at, passed_test_count, failed_test_count FROM submissions WHERE id = $1 AND user_id = $2", [submissionId, userId]);
+    async getOwned(submissionId, userId, { includeFeedback = false } = {}) {
+      // Compilation precedes every test and has no test input. Fetch one copy
+      // even for all-hidden problems, but only for the owner and only on CE.
+      const feedbackFields = includeFeedback ? `, s.source_code, s.language,
+        CASE WHEN s.verdict = 'CE' THEN (
+          SELECT er.compiler_diagnostics FROM evaluation_results er
+          WHERE er.submission_id = s.id AND er.problem_id = s.problem_id
+            AND er.verdict = 'CE' AND er.compiler_diagnostics IS NOT NULL
+          ORDER BY er.created_at, er.id LIMIT 1
+        ) END AS compiler_feedback` : "";
+      const { rows } = await pool.query(`SELECT s.id, s.user_id, s.problem_id, s.status, s.verdict, s.created_at, s.completed_at, s.passed_test_count, s.failed_test_count${feedbackFields}
+        FROM submissions s WHERE s.id = $1 AND s.user_id = $2`, [submissionId, userId]);
       return rows[0] || null;
     },
     async findPending(limit) {
